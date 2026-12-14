@@ -1,0 +1,12 @@
+# Render Free setup
+
+Connect this repository to Render as a **Web Service** and select the included `render.yaml` blueprint. Set these variables in Render's Environment page (never commit their values):
+
+- `DATABASE_URL`: complete MySQL/TiDB JDBC URL, including TLS/query options.
+- `DB_USERNAME` and `DB_PASSWORD`: database credentials.
+- `MAIL_USERNAME`: the Gmail account used for reset emails.
+- `MAIL_PASSWORD`: a Gmail App Password (not the normal Gmail password).
+- `GEMINI_API_KEY`: optional; without it the in-app assistant shows a setup message.
+- `APP_PUBLIC_URL`: the public Render URL, for example `https://amateur-school-system.onrender.com`.
+
+On first boot Hibernate creates the new `subjects`, `school_classes` and added tenant/result columns with `ddl-auto=update`. Create the first admin account using the existing database seed/data, then open **Subjects & Classes** to add subjects, classes and teachers.
