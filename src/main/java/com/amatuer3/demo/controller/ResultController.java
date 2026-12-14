@@ -249,8 +249,9 @@ public String showUploadPage(HttpSession session, Model model) {
                 .filter(result -> selectedExam.isBlank() || selectedExam.equalsIgnoreCase(result.getExamType()))
                 .toList();
         if (lowOnly) {
+            List<Result> filteredForLow = filtered;
             Set<String> lowStudents = userRepository.findBySchoolCodeAndRoleOrderByFirstNameAsc(school, "STUDENT").stream()
-                    .map(student -> resultStudentSummary(student, filtered))
+                    .map(student -> resultStudentSummary(student, filteredForLow))
                     .filter(ResultStudentSummary::isLow).map(ResultStudentSummary::getUsername).collect(Collectors.toSet());
             filtered = filtered.stream().filter(result -> lowStudents.contains(result.getUsername())).toList();
         }

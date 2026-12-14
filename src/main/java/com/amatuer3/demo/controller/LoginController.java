@@ -154,19 +154,20 @@ public class LoginController {
                 session.setAttribute("loggedInUser", user);
             }
         }
-        model.addAttribute("teacherClass", clazz);
-        List<User> classStudents = clazz == null ? java.util.List.of() : userRepository.findBySchoolCodeAndClassNameAndRoleOrderByFirstNameAsc(school, clazz.getName(), "STUDENT");
+        SchoolClass dashboardClass = clazz;
+        model.addAttribute("teacherClass", dashboardClass);
+        List<User> classStudents = dashboardClass == null ? java.util.List.of() : userRepository.findBySchoolCodeAndClassNameAndRoleOrderByFirstNameAsc(school, dashboardClass.getName(), "STUDENT");
         model.addAttribute("students", classStudents);
-        model.addAttribute("todayAttendance", clazz == null ? 0 : attendanceRepository.findBySchoolCodeAndClassNameAndAttendanceDateOrderByUsernameAsc(school, clazz.getName(), LocalDate.now()).size());
-        List<Result> classResults = clazz == null ? java.util.List.of() : resultRepository.findAll().stream()
-                .filter(result -> school.equals(defaultSchool(result.getSchoolCode())) && clazz.getName().equalsIgnoreCase(result.getClassName()))
+        model.addAttribute("todayAttendance", dashboardClass == null ? 0 : attendanceRepository.findBySchoolCodeAndClassNameAndAttendanceDateOrderByUsernameAsc(school, dashboardClass.getName(), LocalDate.now()).size());
+        List<Result> classResults = dashboardClass == null ? java.util.List.of() : resultRepository.findAll().stream()
+                .filter(result -> school.equals(defaultSchool(result.getSchoolCode())) && dashboardClass.getName().equalsIgnoreCase(result.getClassName()))
                 .toList();
         java.util.Map<String, List<Result>> resultsByStudent = classResults.stream().collect(Collectors.groupingBy(Result::getUsername));
         long passedResults = resultsByStudent.values().stream().filter(items -> items.stream().mapToInt(Result::getMarks).average().orElse(0) >= 30).count();
         model.addAttribute("classPassPercentage", resultsByStudent.isEmpty() ? 0 : (passedResults * 100.0) / resultsByStudent.size());
         model.addAttribute("classAverage", classResults.isEmpty() ? 0 : classResults.stream().mapToInt(Result::getMarks).average().orElse(0));
-        List<com.amatuer3.demo.model.Attendance> classAttendance = clazz == null ? java.util.List.of() : attendanceRepository.findAll().stream()
-                .filter(record -> school.equals(defaultSchool(record.getSchoolCode())) && clazz.getName().equalsIgnoreCase(record.getClassName()))
+        List<com.amatuer3.demo.model.Attendance> classAttendance = dashboardClass == null ? java.util.List.of() : attendanceRepository.findAll().stream()
+                .filter(record -> school.equals(defaultSchool(record.getSchoolCode())) && dashboardClass.getName().equalsIgnoreCase(record.getClassName()))
                 .toList();
         long presentAttendance = classAttendance.stream().filter(record -> "PRESENT".equalsIgnoreCase(record.getStatus())).count();
         model.addAttribute("classAttendancePercentage", classAttendance.isEmpty() ? 0 : (presentAttendance * 100.0) / classAttendance.size());
