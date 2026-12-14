@@ -7,6 +7,9 @@ import com.amatuer3.demo.Repository.SubjectRepository;
 import com.amatuer3.demo.Repository.ClassSubjectRepository;
 import com.amatuer3.demo.model.Subject;
 import com.amatuer3.demo.model.User;
+import com.amatuer3.demo.model.SchoolClass;
+import com.amatuer3.demo.model.ClassSubject;
+import com.amatuer3.demo.model.ClassSummary;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.SimpleMailMessage;
@@ -23,6 +26,7 @@ import java.util.Optional;
 import java.time.LocalDate;
 import java.util.UUID;
 import java.util.List;
+import java.util.ArrayList;
 import java.util.stream.Collectors;
 
 @Controller
@@ -80,7 +84,35 @@ public class LoginController {
         User user = requireRole(session, "ADMIN");
         if (user == null) return "redirect:/";
         model.addAttribute("currentUser", user);
+        model.addAttribute("classSummaries", classSummaries(user));
         return "admin_dashboard";
+    }
+
+    private List<ClassSummary> classSummaries(User admin) {
+        String school = defaultSchool(admin.getSchoolCode());
+        List<ClassSummary> summaries = new ArrayList<>();
+        for (SchoolClass clazz : schoolClassRepository.findBySchoolCodeAndActiveTrueOrderByNameAsc(school)) {
+            List<User> students = userRepository.findBySchoolCodeAndClassNameAndRoleOrderByFirstNameAsc(
+                    school, clazz.getName(), "STUDENT");
+            String teacherName = "Bado amepangiwa";
+            if (clazz.getTeacherUsername() != null && !clazz.getTeacherUsername().isBlank()) {
+                teacherName = userRepository.findByUsername(clazz.getTeacherUsername())
+                        .map(teacher -> ((teacher.getFirstName() == null ? "" : teacher.getFirstName()) + " "
+                                + (teacher.getLastName() == null ? "" : teacher.getLastName())).trim())
+                        .filter(name -> !name.isBlank())
+                        .orElse(clazz.getTeacherUsername());
+            }
+            List<Subject> subjects = classSubjectRepository
+                    .findBySchoolCodeAndClassNameAndActiveTrueOrderBySubjectCodeAsc(school, clazz.getName())
+                    .stream()
+                    .map(ClassSubject::getSubjectCode)
+                    .map(code -> subjectRepository.findBySchoolCodeAndCode(school, code).orElse(null))
+                    .filter(java.util.Objects::nonNull)
+                    .toList();
+            summaries.add(new ClassSummary(clazz.getName(), clazz.getLevel(), clazz.getStream(),
+                    clazz.getCombination(), teacherName, students.size(), subjects));
+        }
+        return summaries;
     }
 
     @GetMapping("/teacher_dashboard")

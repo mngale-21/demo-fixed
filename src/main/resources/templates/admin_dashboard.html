@@ -4,6 +4,16 @@
     <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Admin dashboard | Amateur System</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"><link rel="stylesheet" href="/css/app.css">
+    <style>
+        .class-overview{margin-top:22px}.class-overview-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:16px}
+        .class-list{display:grid;gap:10px}.class-summary{border:1px solid var(--border);border-radius:16px;background:var(--surface-raised);overflow:hidden}
+        .class-summary summary{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:16px 18px;cursor:pointer;list-style:none;font-weight:900}
+        .class-summary summary::-webkit-details-marker{display:none}.class-summary summary:after{content:'+';color:var(--primary);font-size:1.25rem}.class-summary[open] summary:after{content:'−'}
+        .class-summary summary:hover{background:color-mix(in srgb,var(--primary) 6%,var(--surface-raised))}.class-summary-title{display:flex;align-items:center;gap:11px}.class-summary-title i{color:var(--primary)}
+        .class-summary-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:var(--muted);font-size:.78rem;font-weight:700}.class-summary-body{padding:0 18px 18px;border-top:1px solid var(--border)}
+        .class-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;padding:15px 0}.class-fact{padding:12px;border-radius:13px;background:var(--surface);border:1px solid var(--border)}.class-fact small{display:block;color:var(--muted);font-size:.72rem;font-weight:800;text-transform:uppercase;letter-spacing:.06em}.class-fact strong{display:block;margin-top:4px}
+        .subject-chips{display:flex;flex-wrap:wrap;gap:7px;margin-top:8px}.subject-chip{display:inline-flex;padding:6px 9px;border:1px solid var(--border);border-radius:999px;background:var(--surface);font-size:.76rem;font-weight:800}.empty-state{padding:16px;border:1px dashed var(--border);border-radius:14px;color:var(--muted)}
+    </style>
 </head>
 <body class="app-body">
 <div th:replace="~{fragments :: languageSwitcher}"></div>
@@ -21,12 +31,23 @@
     </aside>
     <main class="app-main">
         <header class="app-topbar"><div><p class="app-eyebrow" style="color:var(--primary);margin-bottom:4px">ADMIN CONSOLE</p><h2 style="margin:0;letter-spacing:-.04em">School overview</h2></div><div class="app-topbar-actions"><span class="app-user-chip"><i class="fa-solid fa-circle-user" style="color:var(--primary)"></i> Administrator</span></div></header>
-        <section class="app-hero"><p class="app-eyebrow">Amateur System</p><h1>Welcome, Admin.</h1><p>Manage the academic journey from one clean workspace — subjects, classes, students, attendance and results.</p><div class="app-actions"><a class="app-btn" href="/admin/subjects"><i class="fa-solid fa-sliders"></i> Configure school</a><a class="app-btn secondary" href="/admin/upload_page"><i class="fa-solid fa-user-plus"></i> Add students</a></div></section>
-        <section class="app-grid">
-            <a class="app-card app-card-link" href="/admin/subjects"><span class="app-card-icon"><i class="fa-solid fa-book-open"></i></span><h3>Subjects & classes</h3><p>Create the subjects, streams and teachers used across the school.</p></a>
-            <a class="app-card app-card-link" href="/admin/upload_page"><span class="app-card-icon"><i class="fa-solid fa-users"></i></span><h3>Student registry</h3><p>Register students in bulk using the guided upload flow.</p></a>
-            <a class="app-card app-card-link" href="/admin/upload_results"><span class="app-card-icon"><i class="fa-solid fa-chart-line"></i></span><h3>Academic results</h3><p>Import results and keep performance records consistent.</p></a>
-            <a class="app-card app-card-link" href="/admin/attendance_dashboard"><span class="app-card-icon"><i class="fa-solid fa-calendar-check"></i></span><h3>Attendance</h3><p>Review attendance uploads and identify learners who need support.</p></a>
+        <section class="app-hero"><p class="app-eyebrow">Amateur System</p><h1>Welcome, Admin.</h1><p>Muhtasari wa madarasa, wanafunzi, walimu na masomo kwa mtazamo mmoja.</p><div class="app-actions"><a class="app-btn" href="/admin/subjects"><i class="fa-solid fa-sliders"></i> Configure school</a><a class="app-btn secondary" href="/admin/upload_page"><i class="fa-solid fa-user-plus"></i> Add students</a></div></section>
+        <section class="app-grid compact-actions">
+            <a class="app-card app-card-link" href="/admin/subjects"><span class="app-card-icon"><i class="fa-solid fa-book-open"></i></span><h3>Subjects & classes</h3><p>Manage the school catalogue and class setup.</p></a>
+            <a class="app-card app-card-link" href="/admin/upload_page"><span class="app-card-icon"><i class="fa-solid fa-users"></i></span><h3>Student registry</h3><p>Register students manually or with Excel.</p></a>
+            <a class="app-card app-card-link" href="/admin/upload_results"><span class="app-card-icon"><i class="fa-solid fa-chart-line"></i></span><h3>Academic results</h3><p>Import and review performance records.</p></a>
+            <a class="app-card app-card-link" href="/admin/attendance_dashboard"><span class="app-card-icon"><i class="fa-solid fa-calendar-check"></i></span><h3>Attendance</h3><p>Review attendance and support learners.</p></a>
+        </section>
+
+        <section class="app-card class-overview">
+            <div class="class-overview-head"><div><p class="app-eyebrow">ACADEMIC STRUCTURE</p><h2 style="margin:0">Madarasa ya shule</h2><p class="app-muted">Bonyeza darasa kufungua idadi ya wanafunzi, mwalimu na masomo yake.</p></div><a class="app-btn secondary" href="/admin/subjects"><i class="fa-solid fa-gear"></i> Panga madarasa</a></div>
+            <div class="class-list" th:if="${!#lists.isEmpty(classSummaries)}">
+                <details class="class-summary" th:each="clazz:${classSummaries}">
+                    <summary><span class="class-summary-title"><i class="fa-solid fa-chalkboard"></i><span><strong th:text="${clazz.name}">Form 1A</strong><span class="class-summary-meta" th:text="${(clazz.level == null ? '' : clazz.level)+' · '+(clazz.stream == null ? '' : clazz.stream)+' · '+(clazz.combination == null || clazz.combination.isBlank() ? 'No combination' : clazz.combination)}">Form 1 · Science</span></span></span><span class="app-badge"><span th:text="${clazz.studentCount}">0</span> wanafunzi</span></summary>
+                    <div class="class-summary-body"><div class="class-facts"><div class="class-fact"><small>Wanafunzi</small><strong th:text="${clazz.studentCount}">0</strong></div><div class="class-fact"><small>Mwalimu wa darasa</small><strong th:text="${clazz.teacherName}">Bado amepangiwa</strong></div><div class="class-fact"><small>Masomo</small><strong th:text="${#lists.size(clazz.subjects)}">0</strong></div></div><div><small class="app-muted">Masomo ya darasa</small><div class="subject-chips" th:if="${!#lists.isEmpty(clazz.subjects)}"><span class="subject-chip" th:each="subject:${clazz.subjects}" th:text="${subject.code+' · '+subject.name}">MATH · Mathematics</span></div><div class="empty-state" th:if="${#lists.isEmpty(clazz.subjects)}">Hakuna masomo yaliyopangwa bado.</div></div></div>
+                </details>
+            </div>
+            <div class="empty-state" th:if="${#lists.isEmpty(classSummaries)}">Bado hakuna madarasa. Tumia “Panga madarasa” kuanza.</div>
         </section>
     </main>
 </div>
