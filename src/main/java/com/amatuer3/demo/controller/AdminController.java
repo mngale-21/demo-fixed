@@ -14,17 +14,26 @@ import org.springframework.ui.Model;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Controller;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.time.LocalDateTime;
 
 @Controller
 public class AdminController {
@@ -43,6 +52,12 @@ public class AdminController {
 
     @Autowired
     private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private JavaMailSender mailSender;
+
+    @Value("${app.public-url:http://localhost:8080}")
+    private String publicUrl;
 
     @GetMapping("/admin/subjects")
     public String subjectManagement(HttpSession session, Model model) {
@@ -122,6 +137,70 @@ public class AdminController {
         return "redirect:/admin/subjects?success=class_subject";
     }
 
+    /** Returns the current checkbox state without reloading the admin page. */
+    @GetMapping("/admin/class-subjects")
+    @ResponseBody
+    public List<String> subjectsForClass(@RequestParam String className, HttpSession session) {
+        User admin = admin(session);
+        if (admin == null || className == null || className.isBlank()) return List.of();
+        return classSubjectRepository.findBySchoolCodeAndClassNameAndActiveTrueOrderBySubjectCodeAsc(
+                        school(admin), className.trim())
+                .stream().map(ClassSubject::getSubjectCode).toList();
+    }
+
+    /**
+     * Saves the complete checkbox selection in one request. The browser calls this
+     * on every checkbox change, so administrators see the update immediately and
+     * never have to leave the page or assign subjects one at a time.
+     */
+    @PostMapping("/admin/class-subjects/bulk")
+    @ResponseBody
+    public java.util.Map<String, Object> saveClassSubjects(
+            @RequestParam String className,
+            @RequestParam(required = false) List<String> subjectCodes,
+            HttpSession session) {
+        java.util.Map<String, Object> response = new LinkedHashMap<>();
+        User admin = admin(session);
+        if (admin == null) {
+            response.put("ok", false); response.put("message", "Session expired");
+            return response;
+        }
+        String school = school(admin);
+        String cleanClass = className == null ? "" : className.trim();
+        if (cleanClass.isBlank() || schoolClassRepository.findBySchoolCodeAndName(school, cleanClass).isEmpty()) {
+            response.put("ok", false); response.put("message", "Darasa halipo");
+            return response;
+        }
+
+        Set<String> selected = new LinkedHashSet<>();
+        for (String rawCode : subjectCodes == null ? List.<String>of() : subjectCodes) {
+            if (rawCode == null || rawCode.isBlank()) continue;
+            String code = rawCode.trim().toUpperCase();
+            if (subjectRepository.findBySchoolCodeAndCode(school, code).isPresent()) selected.add(code);
+        }
+
+        List<ClassSubject> links = classSubjectRepository
+                .findBySchoolCodeAndClassNameOrderBySubjectCodeAsc(school, cleanClass);
+        Set<String> existing = new LinkedHashSet<>();
+        for (ClassSubject link : links) {
+            existing.add(link.getSubjectCode().toUpperCase());
+            link.setActive(selected.contains(link.getSubjectCode().toUpperCase()));
+        }
+        for (String code : selected) {
+            if (!existing.contains(code)) {
+                ClassSubject link = new ClassSubject();
+                link.setSchoolCode(school); link.setClassName(cleanClass);
+                link.setSubjectCode(code); link.setActive(true);
+                links.add(link);
+            }
+        }
+        classSubjectRepository.saveAll(links);
+        response.put("ok", true);
+        response.put("className", cleanClass);
+        response.put("count", selected.size());
+        return response;
+    }
+
     @PostMapping("/admin/class-subjects/remove")
     public String removeSubjectFromClass(@RequestParam Long id, HttpSession session) {
         User admin = admin(session);
@@ -157,20 +236,27 @@ public class AdminController {
     public String createTeacher(@RequestParam String username, @RequestParam String firstName,
                                 @RequestParam(required = false, defaultValue = "") String middleName,
                                 @RequestParam(required = false, defaultValue = "") String lastName,
-                                @RequestParam String email, @RequestParam String password,
+                                @RequestParam String email,
                                 @RequestParam(required = false, defaultValue = "") String className,
                                 HttpSession session) {
         User admin = admin(session);
         if (admin == null) return "redirect:/";
-        if (password.length() < 8 || userRepository.findByUsername(username.trim()).isPresent()
+        if (username == null || username.isBlank() || firstName == null || firstName.isBlank()
+                || email == null || email.isBlank() || userRepository.findByUsername(username.trim()).isPresent()
                 || userRepository.findByEmail(email.trim().toLowerCase()).isPresent()) {
             return "redirect:/admin/subjects?error=teacher";
         }
         User teacher = new User();
         teacher.setUsername(username.trim()); teacher.setFirstName(firstName.trim());
         teacher.setMiddleName(middleName.trim()); teacher.setLastName(lastName.trim());
-        teacher.setEmail(email.trim().toLowerCase()); teacher.setPassword(passwordEncoder.encode(password));
+        teacher.setEmail(email.trim().toLowerCase());
+        // Do not ask the administrator to invent or transmit a password. A random
+        // placeholder blocks login until the teacher chooses a password through the
+        // one-time email link below.
+        teacher.setPassword(passwordEncoder.encode(UUID.randomUUID().toString()));
         teacher.setRole("TEACHER"); teacher.setSchoolCode(school(admin));
+        teacher.setResetToken(UUID.randomUUID().toString());
+        teacher.setResetTokenExpiresAt(LocalDateTime.now().plusHours(24));
         String assignedClassName = className.trim();
         if (!assignedClassName.isBlank() && schoolClassRepository.findBySchoolCodeAndName(school(admin), assignedClassName).isPresent()) {
             teacher.setClassName(assignedClassName);
@@ -182,7 +268,27 @@ public class AdminController {
                 schoolClassRepository.save(clazz);
             });
         }
-        return "redirect:/admin/subjects?success=teacher";
+        boolean invitationSent = sendTeacherInvitation(teacher);
+        return "redirect:/admin/subjects?success=" + (invitationSent ? "teacher_invited" : "teacher_email");
+    }
+
+    private boolean sendTeacherInvitation(User teacher) {
+        try {
+            String link = publicUrl.replaceAll("/$", "") + "/reset_password?token=" + teacher.getResetToken();
+            SimpleMailMessage message = new SimpleMailMessage();
+            message.setTo(teacher.getEmail());
+            message.setSubject("Amateur System - Weka nenosiri la mwalimu");
+            message.setText("Habari " + teacher.getFirstName() + ",\n\n"
+                    + "Akaunti yako ya mwalimu imeundwa kwenye Amateur System.\n"
+                    + "Username: " + teacher.getUsername() + "\n\n"
+                    + "Fungua kiungo hiki ndani ya saa 24 kuweka nenosiri lako mwenyewe:\n"
+                    + link + "\n\n"
+                    + "Usimpe mtu mwingine kiungo hiki.");
+            mailSender.send(message);
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     // 1. NJIA YA KUFUNGUA UKURASA WA UPLOAD

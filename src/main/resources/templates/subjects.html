@@ -1,19 +1,102 @@
 <!DOCTYPE html>
 <html lang="sw" xmlns:th="http://www.thymeleaf.org">
-<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Usanidi wa shule | Amateur System</title><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"><link rel="stylesheet" href="/css/app.css"></head>
+<head>
+    <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Usanidi wa shule | Amateur System</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    <link rel="stylesheet" href="/css/app.css">
+    <style>
+        .subject-checklist{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-top:8px}
+        .subject-option{display:flex;align-items:center;gap:10px;padding:12px;border:1px solid var(--border);border-radius:14px;background:var(--surface-raised);cursor:pointer;transition:.18s ease}
+        .subject-option:hover{border-color:var(--primary);transform:translateY(-1px)}
+        .subject-option input{width:18px;height:18px;accent-color:var(--primary)}
+        .subject-option small{display:block;color:var(--muted);margin-top:2px}
+        .assignment-status{min-height:24px;margin:12px 0 0;color:var(--muted);font-size:.82rem;font-weight:700}
+        .assignment-status.success{color:#16835b}.assignment-status.error{color:#b42318}
+        .assignment-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:14px}
+    </style>
+</head>
 <body class="app-body">
 <div th:replace="~{fragments :: languageSwitcher}"></div>
 <main class="app-shell">
     <header class="app-topbar"><a class="app-brand" href="/admin_dashboard"><span class="app-brand-mark"><i class="fa-solid fa-graduation-cap"></i></span><span>AMATEUR SYSTEM</span></a><a class="app-btn secondary" href="/admin_dashboard"><i class="fa-solid fa-arrow-left"></i> Dashboard</a></header>
-    <section class="app-hero"><p class="app-eyebrow">SCHOOL CONFIGURATION</p><h1>Madarasa, streams, masomo na walimu.</h1><p>Unda Form 1A/Form 1B, chagua Science au Arts, kisha assign au remove masomo kwa darasa bila kuandika code kila mara.</p></section>
+    <section class="app-hero"><p class="app-eyebrow">SCHOOL CONFIGURATION</p><h1>Madarasa, streams, masomo na walimu.</h1><p>Unda darasa, chagua Science au Arts, kisha weka masomo mengi kwa tiki moja. Mabadiliko ya assignment yanahifadhiwa papo hapo bila kuzunguka ukurasa.</p></section>
     <div th:if="${param.error}" class="app-alert error">Imeshindikana kuunda taarifa. Hakikisha fields zimejazwa.</div>
-    <div th:if="${param.success}" class="app-alert success">Taarifa imehifadhiwa kikamilifu.</div>
+    <div th:if="${param.success != null and param.success[0] == 'teacher_invited'}" class="app-alert success">Akaunti ya mwalimu imeundwa. Kiungo cha kuweka password kimetumwa kwenye email yake.</div>
+    <div th:if="${param.success != null and param.success[0] == 'teacher_email'}" class="app-alert error">Akaunti imeundwa lakini email haikutumwa. Hakikisha MAIL_USERNAME na MAIL_PASSWORD za Gmail zimewekwa Render.</div>
+    <div th:if="${param.success != null and param.success[0] != 'teacher_invited' and param.success[0] != 'teacher_email'}" class="app-alert success">Taarifa imehifadhiwa kikamilifu.</div>
+
     <section class="app-grid" style="align-items:start">
         <article class="app-card"><span class="app-card-icon"><i class="fa-solid fa-list-check"></i></span><h2>Subject catalog</h2><p class="app-muted">Bandika orodha ya masomo na codes mara moja. Format: <strong>CODE | Jina la somo</strong>, somo moja kwa mstari.</p><form class="app-form-grid" action="/admin/subjects/bulk" method="post"><div class="app-form-group full"><label>Masomo na codes<textarea name="catalog" rows="7" placeholder="MATH | Mathematics&#10;ENG | English&#10;PHY | Physics" required></textarea></label></div><div class="app-form-group full"><button class="app-btn" type="submit"><i class="fa-solid fa-file-import"></i> Ingiza catalog</button></div></form><h3>Masomo yaliyopo</h3><div th:each="s:${subjects}" class="app-list-row"><span><strong th:text="${s.code}">MATH</strong><small class="app-muted" th:text="${s.name}">Mathematics</small></span><span class="app-badge">Active</span></div><p class="app-muted" th:if="${#lists.isEmpty(subjects)}">Bado hakuna masomo. Tuma list ya codes ili catalog ijazwe.</p></article>
+
         <article class="app-card"><span class="app-card-icon"><i class="fa-solid fa-chalkboard"></i></span><h2>Sajili darasa/stream</h2><form class="app-form-grid" action="/admin/classes" method="post"><div class="app-form-group"><label>Jina la darasa<input name="name" placeholder="Form 1A" required></label></div><div class="app-form-group"><label>Level<input name="level" placeholder="Form 1" required></label></div><div class="app-form-group"><label>Stream<select name="stream"><option value="SCIENCE">Science</option><option value="ARTS">Arts</option><option value="GENERAL">General</option></select></label></div><div class="app-form-group"><label>Combination<input name="combination" placeholder="PCM / HKL"></label></div><div class="app-form-group"><label>Mwaka wa masomo<input name="academicYear" placeholder="2026"></label></div><div class="app-form-group"><label>Mwalimu wa darasa<select name="teacherUsername"><option value="">-- Baadaye --</option><option th:each="t:${teachers}" th:value="${t.username}" th:text="${t.username+' · '+t.firstName+' '+t.lastName}"></option></select></label></div><div class="app-form-group full"><button class="app-btn" type="submit">Unda darasa</button></div></form><h3>Madarasa yaliyopo</h3><div th:each="c:${classes}" class="app-list-row"><span><strong th:text="${c.name}"></strong><small class="app-muted" th:text="${(c.level == null ? '' : c.level)+' · '+(c.stream == null ? '' : c.stream)+' · '+(c.combination == null ? 'No combination' : c.combination)}"></small></span><span class="app-badge" th:text="${c.teacherUsername == null ? 'No class teacher' : c.teacherUsername}">Teacher</span></div><p class="app-muted" th:if="${#lists.isEmpty(classes)}">Bado hakuna madarasa.</p></article>
-        <article class="app-card"><span class="app-card-icon"><i class="fa-solid fa-link"></i></span><h2>Assign/remove subject</h2><p class="app-muted">Chagua darasa na somo kwenye dropdown. Wanafunzi wa darasa hilo wataona masomo haya moja kwa moja.</p><form class="app-form-grid" action="/admin/class-subjects" method="post"><div class="app-form-group"><label>Darasa<select name="className" required><option value="">-- Chagua --</option><option th:each="c:${classes}" th:value="${c.name}" th:text="${c.name+' · '+c.stream}"></option></select></label></div><div class="app-form-group"><label>Somo<select name="subjectCode" required><option value="">-- Chagua --</option><option th:each="s:${subjects}" th:value="${s.code}" th:text="${s.code+' — '+s.name}"></option></select></label></div><div class="app-form-group full"><button class="app-btn" type="submit"><i class="fa-solid fa-plus"></i> Assign somo</button></div></form><h3>Assignments active</h3><div th:each="cs:${classSubjects}" class="app-list-row"><span><strong th:text="${cs.className}">Form 1A</strong><small class="app-muted" th:text="${cs.subjectCode}">MATH</small></span><form action="/admin/class-subjects/remove" method="post"><input type="hidden" name="id" th:value="${cs.id}"><button class="app-btn danger" type="submit"><i class="fa-solid fa-xmark"></i> Remove</button></form></div><p class="app-muted" th:if="${#lists.isEmpty(classSubjects)}">Hakuna assignment bado.</p></article>
-        <article class="app-card"><span class="app-card-icon"><i class="fa-solid fa-person-chalkboard"></i></span><h2>Sajili mwalimu</h2><form class="app-form-grid" action="/admin/teachers" method="post"><div class="app-form-group"><label>Username<input name="username" placeholder="teacher01" required></label></div><div class="app-form-group"><label>Email<input type="email" name="email" required></label></div><div class="app-form-group"><label>Jina la kwanza<input name="firstName" required></label></div><div class="app-form-group"><label>Jina la mwisho<input name="lastName"></label></div><div class="app-form-group"><label>Jina la kati<input name="middleName"></label></div><div class="app-form-group"><label>Password<input type="password" name="password" minlength="8" required></label></div><div class="app-form-group full"><label>Darasa la mwalimu<select name="className"><option value="">-- Assign baadaye --</option><option th:each="c:${classes}" th:value="${c.name}" th:text="${c.name}"></option></select></label></div><div class="app-form-group full"><button class="app-btn" type="submit">Unda account ya mwalimu</button></div></form><h3>Walimu waliopo</h3><div th:each="t:${teachers}" class="app-list-row"><span th:text="${t.username+' · '+t.firstName+' '+t.lastName}"></span><span class="app-badge" th:text="${#strings.isEmpty(t.className) ? 'No class' : t.className}">Class</span></div></article>
+
+        <article class="app-card"><span class="app-card-icon"><i class="fa-solid fa-square-check"></i></span><h2>Assign masomo kwa darasa</h2><p class="app-muted">Chagua darasa, kisha tiki masomo yote yanayofundishwa. Kila tiki inahifadhiwa papo hapo; wanafunzi na mwalimu wataona mabadiliko mara moja.</p>
+            <form id="classSubjectsForm" class="app-form-grid" action="/admin/class-subjects/bulk" method="post">
+                <div class="app-form-group full"><label for="classSubjectClass">Darasa<select id="classSubjectClass" name="className" required><option value="">-- Chagua darasa --</option><option th:each="c:${classes}" th:value="${c.name}" th:text="${c.name+' · '+(c.stream == null ? '' : c.stream)+' · '+(c.combination == null ? '' : c.combination)}"></option></select></label></div>
+                <div class="app-form-group full"><label>Masomo ya darasa</label><div id="subjectChecklist" class="subject-checklist"><label class="subject-option" th:each="s:${subjects}"><input type="checkbox" name="subjectCodes" th:value="${s.code}" data-subject-checkbox disabled><span><strong th:text="${s.code}">MATH</strong><small th:text="${s.name}">Mathematics</small></span></label></div></div>
+                <div id="assignmentStatus" class="assignment-status full" aria-live="polite">Chagua darasa ili kuona masomo yake.</div>
+                <div class="assignment-toolbar full"><span class="app-muted"><i class="fa-solid fa-bolt"></i> Auto-save imewashwa</span><button class="app-btn" type="submit" id="saveSubjectsButton" disabled><i class="fa-solid fa-floppy-disk"></i> Hifadhi sasa</button></div>
+            </form>
+            <h3>Assignments active</h3><div id="assignmentPreview"><div th:each="cs:${classSubjects}" class="app-list-row" th:attr="data-preview-class=${cs.className}"><span><strong th:text="${cs.className}">Form 1A</strong><small class="app-muted" th:text="${cs.subjectCode}">MATH</small></span><span class="app-badge">Active</span></div></div><p class="app-muted" th:if="${#lists.isEmpty(classSubjects)}" id="emptyAssignments">Hakuna assignment bado.</p>
+        </article>
+
+        <article class="app-card"><span class="app-card-icon"><i class="fa-solid fa-person-chalkboard"></i></span><h2>Sajili mwalimu</h2><p class="app-muted">Usiweke password ya mwalimu hapa. Baada ya kutengeneza account, mwalimu atatumiwa email yenye username na kiungo cha kuweka password yake mwenyewe ndani ya saa 24.</p><form class="app-form-grid" action="/admin/teachers" method="post"><div class="app-form-group"><label>Username<input name="username" placeholder="teacher01" required></label></div><div class="app-form-group"><label>Email<input type="email" name="email" required></label></div><div class="app-form-group"><label>Jina la kwanza<input name="firstName" required></label></div><div class="app-form-group"><label>Jina la mwisho<input name="lastName"></label></div><div class="app-form-group"><label>Jina la kati<input name="middleName"></label></div><div class="app-form-group full"><label>Darasa la mwalimu<select name="className"><option value="">-- Assign baadaye --</option><option th:each="c:${classes}" th:value="${c.name}" th:text="${c.name}"></option></select></label></div><div class="app-form-group full"><button class="app-btn" type="submit"><i class="fa-solid fa-paper-plane"></i> Unda na tuma invite</button></div></form><h3>Walimu waliopo</h3><div th:each="t:${teachers}" class="app-list-row"><span th:text="${t.username+' · '+t.firstName+' '+t.lastName}"></span><span class="app-badge" th:text="${#strings.isEmpty(t.className) ? 'No class' : t.className}">Class</span></div></article>
     </section>
 </main>
-<div th:replace="~{fragments :: aiWidget}"></div><script src="/js/app.js" defer></script>
-</body></html>
+<div th:replace="~{fragments :: aiWidget}"></div>
+<script src="/js/app.js" defer></script>
+<script>
+    (function () {
+        const form = document.getElementById('classSubjectsForm');
+        if (!form) return;
+        const classSelect = document.getElementById('classSubjectClass');
+        const checks = Array.from(document.querySelectorAll('[data-subject-checkbox]'));
+        const status = document.getElementById('assignmentStatus');
+        const saveButton = document.getElementById('saveSubjectsButton');
+        let saveSequence = 0;
+        const setStatus = (text, kind) => { status.textContent = text; status.className = 'assignment-status full' + (kind ? ' ' + kind : ''); };
+        const setEnabled = (enabled) => { checks.forEach(c => c.disabled = !enabled); saveButton.disabled = !enabled; };
+        const selectedCodes = () => checks.filter(c => c.checked).map(c => c.value);
+        const renderPreview = () => {
+            const selectedClass = classSelect.value;
+            document.querySelectorAll('[data-preview-class]').forEach(row => row.hidden = !!selectedClass && row.dataset.previewClass !== selectedClass);
+            const empty = document.getElementById('emptyAssignments');
+            if (empty) empty.hidden = !!selectedClass || document.querySelectorAll('[data-preview-class]').length > 0;
+        };
+        async function loadClassSubjects() {
+            const selectedClass = classSelect.value;
+            checks.forEach(c => c.checked = false);
+            if (!selectedClass) { setEnabled(false); setStatus('Chagua darasa ili kuona masomo yake.'); renderPreview(); return; }
+            setStatus('Inapakia masomo ya darasa…');
+            try {
+                const response = await fetch('/admin/class-subjects?className=' + encodeURIComponent(selectedClass), {headers:{'Accept':'application/json'}});
+                if (!response.ok) throw new Error('load');
+                const active = new Set(await response.json());
+                checks.forEach(c => { c.checked = active.has(c.value); });
+                setEnabled(true); setStatus(active.size + ' masomo yamechaguliwa.'); renderPreview();
+            } catch (e) { setEnabled(false); setStatus('Imeshindikana kupakia assignment. Jaribu tena.', 'error'); }
+        }
+        async function saveSubjects(event) {
+            if (event) event.preventDefault();
+            if (!classSelect.value) return;
+            const requestId = ++saveSequence;
+            setStatus('Inahifadhi mabadiliko…');
+            const data = new URLSearchParams(); data.set('className', classSelect.value);
+            selectedCodes().forEach(code => data.append('subjectCodes', code));
+            try {
+                const response = await fetch(form.action, {method:'POST', headers:{'Accept':'application/json','X-Requested-With':'XMLHttpRequest'}, body:data});
+                const payload = await response.json();
+                if (requestId !== saveSequence) return;
+                if (!response.ok || !payload.ok) throw new Error('save');
+                setStatus(payload.count + ' masomo yamehifadhiwa papo hapo.', 'success'); renderPreview();
+            } catch (e) { if (requestId === saveSequence) setStatus('Mabadiliko hayajahifadhiwa. Jaribu tena.', 'error'); }
+        }
+        classSelect.addEventListener('change', loadClassSubjects);
+        checks.forEach(check => check.addEventListener('change', saveSubjects));
+        form.addEventListener('submit', saveSubjects);
+        setEnabled(false); renderPreview();
+    }());
+</script>
+</body>
+</html>
