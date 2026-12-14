@@ -107,8 +107,9 @@
             th, td { padding: 12px; font-size: 0.85rem; }
         }
     </style>
+    <link rel="stylesheet" href="/css/app.css">
 </head>
-<body>
+<body class="app-body">
 
 <div class="container">
     <div class="page-header">
@@ -192,11 +193,7 @@
     </div>
 </div>
 
-<script>
-    // Inasoma theme mara moja kabla page haijawa "rendered"
-    const savedTheme = localStorage.getItem('theme') || 'light';
-    document.documentElement.setAttribute('data-theme', savedTheme);
-</script>
+<script src="/js/app.js" defer></script>
 
 </body>
 </html>

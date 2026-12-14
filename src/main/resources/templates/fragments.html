@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="aiWidget" class="ai-widget">
+    <button class="ai-launcher" type="button" data-ai-launcher aria-label="Open AI assistant"><i class="fa-solid fa-sparkles"></i></button>
+    <section class="ai-panel" data-ai-panel aria-label="AI assistant">
+        <header class="ai-panel-header"><strong><i class="fa-solid fa-sparkles"></i> Gemini Assistant</strong><button type="button" data-ai-close aria-label="Close">&times;</button></header>
+        <div class="ai-messages" data-ai-messages><div class="ai-message assistant">Habari! Uliza kuhusu matumizi ya mfumo, masomo, madarasa au matokeo.</div></div>
+        <form class="ai-panel-form" data-ai-form><input data-ai-input type="text" placeholder="Uliza swali…" autocomplete="off"><button type="submit" aria-label="Send"><i class="fa-solid fa-paper-plane"></i></button></form>
+    </section>
+    <script src="/js/ai-chat.js" defer></script>
+</div>
+</body>
+</html>

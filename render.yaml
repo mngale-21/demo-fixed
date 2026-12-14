@@ -31,3 +31,5 @@ services:
         sync: false
       - key: INITIAL_STUDENT_PASSWORD
         sync: false
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash

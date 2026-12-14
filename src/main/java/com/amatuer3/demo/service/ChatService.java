@@ -22,11 +22,12 @@ public class ChatService {
     @Value("${gemini.api.key:}")
     private String apiKey;
 
+    @Value("${gemini.model:gemini-2.5-flash}")
+    private String model;
+
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(15)).build();
     private final ObjectMapper mapper = new ObjectMapper();
-    private static final String MODEL = "gemini-2.0-flash";
-
     public String getReply(String systemPrompt, List<ChatMessage> messages) {
         if (apiKey == null || apiKey.isBlank()) {
             return "AI haijawezeshwa bado. Weka GEMINI_API_KEY kwenye mazingira ya server.";
@@ -45,10 +46,13 @@ public class ChatService {
                 turn.put("role", "assistant".equalsIgnoreCase(message.getRole()) ? "model" : "user");
                 turn.putArray("parts").addObject().put("text", message.getContent());
             }
+            String selectedModel = model == null || model.isBlank() ? "gemini-2.5-flash" : model.trim();
+            if (selectedModel.startsWith("models/")) selectedModel = selectedModel.substring("models/".length());
             String endpoint = "https://generativelanguage.googleapis.com/v1beta/models/"
-                    + MODEL + ":generateContent?key=" + apiKey;
+                    + selectedModel + ":generateContent";
             HttpRequest request = HttpRequest.newBuilder(URI.create(endpoint))
                     .header("Content-Type", "application/json")
+                    .header("x-goog-api-key", apiKey)
                     .timeout(Duration.ofSeconds(30))
                     .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body), StandardCharsets.UTF_8))
                     .build();

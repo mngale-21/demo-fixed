@@ -7,7 +7,7 @@
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <style>
         :root {
-            --primary-bg:color: #f1f5f9; padding: 30px; }
+            --primary-bg: #f1f5f9; padding: 30px; }
         
         /* NEW: Back Button Styling */
         .back-nav {
@@ -76,8 +76,9 @@
             th, td { padding: 10px; font-size: 0.85rem; }
         }
     </style>
+    <link rel="stylesheet" href="/css/app.css">
 </head>
-<body>
+<body class="app-body">
 
     <div class="back-nav">
         <a th:href="@{/student_dashboard}" class="btn-back">
@@ -129,5 +130,5 @@
         </div>
     </div>
 
-</body>
+<script src="/js/app.js" defer></script></body>
 </html>
