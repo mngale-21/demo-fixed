@@ -11,6 +11,8 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @RestController
 @RequestMapping("/api/chat")
@@ -39,6 +41,10 @@ public class chat_controller {
 
         if ("ADMIN".equals(role)) {
             String school = user.getSchoolCode() == null ? "DEFAULT" : user.getSchoolCode();
+            String commandResult = executeAdminCommand(request.getMessages(), school);
+            if (commandResult != null) {
+                return ResponseEntity.ok(Map.of("reply", commandResult));
+            }
             systemPrompt = "You are the AI assistant inside a school Attendance & Results management system, " +
                     "helping an ADMIN user named " + user.getFirstName() + ". " +
                     "You can explain how to use the system (uploading results, managing attendance, registering students), " +
@@ -58,6 +64,39 @@ public class chat_controller {
 
         String reply = chatService.getReply(systemPrompt, request.getMessages());
         return ResponseEntity.ok(Map.of("reply", reply));
+    }
+
+    /**
+     * A deliberately small allow-list of admin actions. The AI never receives a
+     * database write tool; only these explicit, validated commands can mutate data.
+     */
+    private String executeAdminCommand(List<ChatMessage> messages, String school) {
+        if (messages == null || messages.isEmpty()) return null;
+        String text = messages.get(messages.size() - 1).getContent();
+        if (text == null) return null;
+        String normalized = text.trim();
+        if (normalized.toLowerCase().contains("orodha ya masomo") || normalized.toLowerCase().contains("list subjects")) {
+            List<String> names = subjectRepository.findBySchoolCodeAndActiveTrueOrderByNameAsc(school).stream()
+                    .map(s -> s.getCode() + " — " + s.getName()).toList();
+            return names.isEmpty() ? "Bado hakuna masomo yaliyosajiliwa." : "Masomo yaliyopo: " + String.join(", ", names);
+        }
+        Matcher subject = Pattern.compile("(?i)^ongeza\\s+somo\\s+([a-z0-9_-]+)\\s*[:=-]\\s*(.{2,120})$").matcher(normalized);
+        if (subject.matches()) {
+            String code = subject.group(1).toUpperCase();
+            if (subjectRepository.findBySchoolCodeAndCode(school, code).isPresent()) return "Somo " + code + " tayari lipo.";
+            Subject item = new Subject(); item.setCode(code); item.setName(subject.group(2).trim()); item.setSchoolCode(school);
+            subjectRepository.save(item);
+            return "Nimeongeza somo " + code + " — " + item.getName() + ".";
+        }
+        Matcher clazz = Pattern.compile("(?i)^ongeza\\s+darasa\\s+(.{2,80})$").matcher(normalized);
+        if (clazz.matches()) {
+            String name = clazz.group(1).trim();
+            if (schoolClassRepository.findBySchoolCodeAndName(school, name).isPresent()) return "Darasa " + name + " tayari lipo.";
+            com.amatuer3.demo.model.SchoolClass item = new com.amatuer3.demo.model.SchoolClass();
+            item.setName(name); item.setSchoolCode(school); schoolClassRepository.save(item);
+            return "Nimeongeza darasa " + name + ".";
+        }
+        return null;
     }
 
     public static class ChatRequest {
