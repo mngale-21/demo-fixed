@@ -5,6 +5,8 @@ import com.amatuer3.demo.Repository.SchoolClassRepository;
 import com.amatuer3.demo.Repository.AttendanceRepository;
 import com.amatuer3.demo.Repository.SubjectRepository;
 import com.amatuer3.demo.Repository.ClassSubjectRepository;
+import com.amatuer3.demo.Repository.ResultRepository;
+import com.amatuer3.demo.model.Result;
 import com.amatuer3.demo.model.Subject;
 import com.amatuer3.demo.model.User;
 import com.amatuer3.demo.model.SchoolClass;
@@ -38,6 +40,7 @@ public class LoginController {
     private final AttendanceRepository attendanceRepository;
     private final SubjectRepository subjectRepository;
     private final ClassSubjectRepository classSubjectRepository;
+    private final ResultRepository resultRepository;
 
     @Value("${app.public-url:http://localhost:8080}")
     private String publicUrl;
@@ -45,7 +48,7 @@ public class LoginController {
     public LoginController(UserRepository userRepository, JavaMailSender mailSender,
                            PasswordEncoder passwordEncoder, SchoolClassRepository schoolClassRepository,
                            AttendanceRepository attendanceRepository, SubjectRepository subjectRepository,
-                           ClassSubjectRepository classSubjectRepository) {
+                           ClassSubjectRepository classSubjectRepository, ResultRepository resultRepository) {
         this.userRepository = userRepository;
         this.mailSender = mailSender;
         this.passwordEncoder = passwordEncoder;
@@ -53,6 +56,7 @@ public class LoginController {
         this.attendanceRepository = attendanceRepository;
         this.subjectRepository = subjectRepository;
         this.classSubjectRepository = classSubjectRepository;
+        this.resultRepository = resultRepository;
     }
 
     @GetMapping("/")
@@ -109,8 +113,28 @@ public class LoginController {
                     .map(code -> subjectRepository.findBySchoolCodeAndCode(school, code).orElse(null))
                     .filter(java.util.Objects::nonNull)
                     .toList();
+            List<Result> results = resultRepository.findAll().stream()
+                    .filter(result -> school.equals(defaultSchool(result.getSchoolCode()))
+                            && clazz.getName().equalsIgnoreCase(result.getClassName()))
+                    .toList();
+            double averageMarks = results.isEmpty() ? 0 : results.stream().mapToInt(Result::getMarks).average().orElse(0);
+            java.util.Map<String, List<Result>> resultsByStudent = results.stream().collect(Collectors.groupingBy(Result::getUsername));
+            long passed = resultsByStudent.values().stream().filter(items -> items.stream().mapToInt(Result::getMarks).average().orElse(0) >= 30).count();
+            double passPercentage = resultsByStudent.isEmpty() ? 0 : (passed * 100.0) / resultsByStudent.size();
+            long gradeA = results.stream().filter(result -> "A".equalsIgnoreCase(result.getGrade())).count();
+            long gradeB = results.stream().filter(result -> "B".equalsIgnoreCase(result.getGrade())).count();
+            long gradeC = results.stream().filter(result -> "C".equalsIgnoreCase(result.getGrade())).count();
+            long gradeD = results.stream().filter(result -> "D".equalsIgnoreCase(result.getGrade())).count();
+            long gradeF = results.stream().filter(result -> "F".equalsIgnoreCase(result.getGrade())).count();
+            List<com.amatuer3.demo.model.Attendance> attendance = attendanceRepository.findAll().stream()
+                    .filter(record -> school.equals(defaultSchool(record.getSchoolCode()))
+                            && clazz.getName().equalsIgnoreCase(record.getClassName()))
+                    .toList();
+            long present = attendance.stream().filter(record -> "PRESENT".equalsIgnoreCase(record.getStatus())).count();
+            double attendancePercentage = attendance.isEmpty() ? 0 : (present * 100.0) / attendance.size();
             summaries.add(new ClassSummary(clazz.getName(), clazz.getLevel(), clazz.getStream(),
-                    clazz.getCombination(), teacherName, students.size(), subjects));
+                    clazz.getCombination(), teacherName, students.size(), subjects, results.size(), passPercentage,
+                    averageMarks, gradeA, gradeB, gradeC, gradeD, gradeF, attendancePercentage));
         }
         return summaries;
     }
@@ -131,8 +155,21 @@ public class LoginController {
             }
         }
         model.addAttribute("teacherClass", clazz);
-        model.addAttribute("students", clazz == null ? java.util.List.of() : userRepository.findBySchoolCodeAndClassNameAndRoleOrderByFirstNameAsc(school, clazz.getName(), "STUDENT"));
+        List<User> classStudents = clazz == null ? java.util.List.of() : userRepository.findBySchoolCodeAndClassNameAndRoleOrderByFirstNameAsc(school, clazz.getName(), "STUDENT");
+        model.addAttribute("students", classStudents);
         model.addAttribute("todayAttendance", clazz == null ? 0 : attendanceRepository.findBySchoolCodeAndClassNameAndAttendanceDateOrderByUsernameAsc(school, clazz.getName(), LocalDate.now()).size());
+        List<Result> classResults = clazz == null ? java.util.List.of() : resultRepository.findAll().stream()
+                .filter(result -> school.equals(defaultSchool(result.getSchoolCode())) && clazz.getName().equalsIgnoreCase(result.getClassName()))
+                .toList();
+        java.util.Map<String, List<Result>> resultsByStudent = classResults.stream().collect(Collectors.groupingBy(Result::getUsername));
+        long passedResults = resultsByStudent.values().stream().filter(items -> items.stream().mapToInt(Result::getMarks).average().orElse(0) >= 30).count();
+        model.addAttribute("classPassPercentage", resultsByStudent.isEmpty() ? 0 : (passedResults * 100.0) / resultsByStudent.size());
+        model.addAttribute("classAverage", classResults.isEmpty() ? 0 : classResults.stream().mapToInt(Result::getMarks).average().orElse(0));
+        List<com.amatuer3.demo.model.Attendance> classAttendance = clazz == null ? java.util.List.of() : attendanceRepository.findAll().stream()
+                .filter(record -> school.equals(defaultSchool(record.getSchoolCode())) && clazz.getName().equalsIgnoreCase(record.getClassName()))
+                .toList();
+        long presentAttendance = classAttendance.stream().filter(record -> "PRESENT".equalsIgnoreCase(record.getStatus())).count();
+        model.addAttribute("classAttendancePercentage", classAttendance.isEmpty() ? 0 : (presentAttendance * 100.0) / classAttendance.size());
         return "teacher_dashboard";
     }
 

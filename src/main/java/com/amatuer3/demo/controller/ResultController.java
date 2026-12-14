@@ -9,6 +9,10 @@ import com.amatuer3.demo.Repository.SchoolClassRepository;
 import com.amatuer3.demo.Repository.SubjectRepository;
 import com.amatuer3.demo.Repository.UserRepository;
 import com.amatuer3.demo.Repository.ClassSubjectRepository;
+import com.amatuer3.demo.model.ClassResultSummary;
+import com.amatuer3.demo.model.ResultReportRow;
+import com.amatuer3.demo.model.ResultStudentSummary;
+import com.amatuer3.demo.service.PdfReportService;
 import jakarta.servlet.http.HttpSession;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -17,11 +21,19 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
+import java.util.Set;
+import java.util.Comparator;
+import java.util.stream.Collectors;
 
 @Controller
 public class ResultController {
@@ -36,6 +48,8 @@ public class ResultController {
     private SubjectRepository subjectRepository;
     @Autowired
     private ClassSubjectRepository classSubjectRepository;
+    @Autowired
+    private PdfReportService pdfReportService;
 
     // ==========================================
     // 1. STUDENT: VIEW RESULTS
@@ -80,8 +94,8 @@ public class ResultController {
     @GetMapping("/admin/upload_results")
 public String showUploadPage(HttpSession session, Model model) {
     User user = (User) session.getAttribute("loggedInUser");
-    if (user == null || !("ADMIN".equalsIgnoreCase(user.getRole()) || "TEACHER".equalsIgnoreCase(user.getRole()))) {
-        return "redirect:/";
+    if (user == null || !"TEACHER".equalsIgnoreCase(user.getRole())) {
+        return user != null && "ADMIN".equalsIgnoreCase(user.getRole()) ? "redirect:/admin/results_dashboard" : "redirect:/";
     }
     String school = school(user);
     List<SchoolClass> classes;
@@ -90,8 +104,7 @@ public String showUploadPage(HttpSession session, Model model) {
         classes = assigned == null ? List.of() : List.of(assigned);
         model.addAttribute("subjects", assignedSubjects(assigned, school));
     } else {
-        classes = schoolClassRepository.findBySchoolCodeAndActiveTrueOrderByNameAsc(school);
-        model.addAttribute("subjects", subjectRepository.findBySchoolCodeAndActiveTrueOrderByNameAsc(school));
+        classes = List.of();
     }
     model.addAttribute("classes", classes);
     model.addAttribute("currentUser", user);
@@ -108,21 +121,18 @@ public String showUploadPage(HttpSession session, Model model) {
                               @RequestParam(value = "className", required = false, defaultValue = "") String className,
                               HttpSession session) {
         User uploader = (User) session.getAttribute("loggedInUser");
-        if (uploader == null || !("ADMIN".equalsIgnoreCase(uploader.getRole()) || "TEACHER".equalsIgnoreCase(uploader.getRole()))) {
-            return "redirect:/";
+        if (uploader == null || !"TEACHER".equalsIgnoreCase(uploader.getRole())) {
+            return uploader != null && "ADMIN".equalsIgnoreCase(uploader.getRole()) ? "redirect:/admin/results_dashboard" : "redirect:/";
         }
         if (file.isEmpty()) return "redirect:/admin/upload_results?error";
 
         String school = school(uploader);
-        SchoolClass assignedClass = "TEACHER".equalsIgnoreCase(uploader.getRole()) ? assignedClass(uploader, school) : null;
-        if ("TEACHER".equalsIgnoreCase(uploader.getRole()) && assignedClass == null) {
+        SchoolClass assignedClass = assignedClass(uploader, school);
+        if (assignedClass == null) {
             return "redirect:/admin/upload_results?error=no_class";
         }
         String selectedClass = className == null ? "" : className.trim();
         if (assignedClass != null) selectedClass = assignedClass.getName();
-        if (selectedClass.isBlank() && "ADMIN".equalsIgnoreCase(uploader.getRole())) {
-            return "redirect:/admin/upload_results?error=no_class";
-        }
         if (!selectedClass.isBlank() && schoolClassRepository.findBySchoolCodeAndName(school, selectedClass).isEmpty()) {
             return "redirect:/admin/upload_results?error=invalid_class";
         }
@@ -170,7 +180,7 @@ public String showUploadPage(HttpSession session, Model model) {
                 }
             }
             resultRepository.saveAll(resultsList);
-            return "redirect:/" + ("TEACHER".equalsIgnoreCase(uploader.getRole()) ? "teacher_dashboard" : "admin_dashboard") + "?success=results";
+            return "redirect:/teacher_dashboard?success=results";
             
         } catch (Exception e) { 
             e.printStackTrace();
@@ -178,7 +188,152 @@ public String showUploadPage(HttpSession session, Model model) {
         }
     }
 
+    /** Read-only academic performance dashboard for the school administrator. */
+    @GetMapping("/admin/results_dashboard")
+    public String adminResultsDashboard(HttpSession session, Model model,
+                                        @RequestParam(value = "className", required = false, defaultValue = "") String className,
+                                        @RequestParam(value = "studentUsername", required = false, defaultValue = "") String studentUsername,
+                                        @RequestParam(value = "examType", required = false, defaultValue = "") String examType,
+                                        @RequestParam(value = "lowOnly", required = false, defaultValue = "false") boolean lowOnly) {
+        User admin = admin(session);
+        if (admin == null) return "redirect:/";
+        String school = school(admin);
+        List<SchoolClass> classes = schoolClassRepository.findBySchoolCodeAndActiveTrueOrderByNameAsc(school);
+        String selectedClass = trim(className);
+        String selectedStudent = trim(studentUsername);
+        String selectedExam = trim(examType).toUpperCase();
+        List<User> students = userRepository.findBySchoolCodeAndRoleOrderByFirstNameAsc(school, "STUDENT").stream()
+                .filter(student -> selectedClass.isBlank() || selectedClass.equalsIgnoreCase(student.getClassName()))
+                .toList();
+        List<Result> schoolResults = schoolResults(school);
+        List<ClassResultSummary> classSummaries = classes.stream()
+                .map(clazz -> classResultSummary(clazz, schoolResults, school))
+                .toList();
+        List<Result> filtered = schoolResults.stream()
+                .filter(result -> selectedClass.isBlank() || selectedClass.equalsIgnoreCase(result.getClassName()))
+                .filter(result -> selectedStudent.isBlank() || selectedStudent.equalsIgnoreCase(result.getUsername()))
+                .filter(result -> selectedExam.isBlank() || selectedExam.equalsIgnoreCase(result.getExamType()))
+                .toList();
+        List<ResultStudentSummary> studentSummaries = students.stream()
+                .map(student -> resultStudentSummary(student, filtered))
+                .filter(summary -> !lowOnly || summary.isLow())
+                .toList();
+        model.addAttribute("currentUser", admin);
+        model.addAttribute("classes", classes);
+        model.addAttribute("students", students);
+        model.addAttribute("classSummaries", classSummaries);
+        model.addAttribute("studentSummaries", studentSummaries);
+        model.addAttribute("resultRows", resultRows(filtered));
+        model.addAttribute("selectedClass", selectedClass);
+        model.addAttribute("selectedStudent", selectedStudent);
+        model.addAttribute("selectedExam", selectedExam);
+        model.addAttribute("lowOnly", lowOnly);
+        return "Admin_results";
+    }
+
+    @GetMapping("/admin/results/report.pdf")
+    public ResponseEntity<byte[]> adminResultsPdf(HttpSession session,
+                                                  @RequestParam(value = "className", required = false, defaultValue = "") String className,
+                                                  @RequestParam(value = "studentUsername", required = false, defaultValue = "") String studentUsername,
+                                                  @RequestParam(value = "examType", required = false, defaultValue = "") String examType,
+                                                  @RequestParam(value = "lowOnly", required = false, defaultValue = "false") boolean lowOnly) {
+        User admin = admin(session);
+        if (admin == null) return redirectPdf();
+        String school = school(admin);
+        String selectedClass = trim(className);
+        String selectedStudent = trim(studentUsername);
+        String selectedExam = trim(examType).toUpperCase();
+        List<Result> filtered = schoolResults(school).stream()
+                .filter(result -> selectedClass.isBlank() || selectedClass.equalsIgnoreCase(result.getClassName()))
+                .filter(result -> selectedStudent.isBlank() || selectedStudent.equalsIgnoreCase(result.getUsername()))
+                .filter(result -> selectedExam.isBlank() || selectedExam.equalsIgnoreCase(result.getExamType()))
+                .toList();
+        if (lowOnly) {
+            Set<String> lowStudents = userRepository.findBySchoolCodeAndRoleOrderByFirstNameAsc(school, "STUDENT").stream()
+                    .map(student -> resultStudentSummary(student, filtered))
+                    .filter(ResultStudentSummary::isLow).map(ResultStudentSummary::getUsername).collect(Collectors.toSet());
+            filtered = filtered.stream().filter(result -> lowStudents.contains(result.getUsername())).toList();
+        }
+        List<String> lines = new ArrayList<>();
+        lines.add("School: " + school + " | Class: " + (selectedClass.isBlank() ? "All" : selectedClass));
+        lines.add("Student: " + (selectedStudent.isBlank() ? "All" : selectedStudent) + " | Exam: " + (selectedExam.isBlank() ? "All" : selectedExam));
+        lines.add("Generated: " + java.time.LocalDateTime.now());
+        lines.add("");
+        lines.add("REG NO | STUDENT | CLASS | EXAM | SUBJECT | MARKS | GRADE");
+        resultRows(filtered).forEach(row -> lines.add(row.getUsername() + " | " + row.getStudentName() + " | " + row.getClassName()
+                + " | " + row.getExamType() + " | " + row.getSubject() + " | " + row.getMarks() + " | " + row.getGrade()));
+        return pdf(pdfReportService.create("Academic results report", lines), "academic-results.pdf");
+    }
+
+    @GetMapping("/teacher/results/report.pdf")
+    public ResponseEntity<byte[]> teacherResultsPdf(HttpSession session,
+                                                    @RequestParam(value = "studentUsername", required = false, defaultValue = "") String studentUsername,
+                                                    @RequestParam(value = "examType", required = false, defaultValue = "") String examType) {
+        User teacher = teacher(session);
+        if (teacher == null) return redirectPdf();
+        String school = school(teacher);
+        SchoolClass clazz = assignedClass(teacher, school);
+        if (clazz == null) return pdf(pdfReportService.create("Academic results report", List.of("Mwalimu hajapangiwa darasa.")), "academic-results.pdf");
+        String selectedStudent = trim(studentUsername);
+        String selectedExam = trim(examType).toUpperCase();
+        List<Result> filtered = schoolResults(school).stream()
+                .filter(result -> clazz.getName().equalsIgnoreCase(result.getClassName()))
+                .filter(result -> selectedStudent.isBlank() || selectedStudent.equalsIgnoreCase(result.getUsername()))
+                .filter(result -> selectedExam.isBlank() || selectedExam.equalsIgnoreCase(result.getExamType()))
+                .toList();
+        List<String> lines = new ArrayList<>();
+        lines.add("Class: " + clazz.getName() + " | Student: " + (selectedStudent.isBlank() ? "All" : selectedStudent));
+        lines.add("Exam: " + (selectedExam.isBlank() ? "All" : selectedExam) + " | Generated: " + java.time.LocalDateTime.now());
+        lines.add("");
+        lines.add("REG NO | STUDENT | EXAM | SUBJECT | MARKS | GRADE");
+        resultRows(filtered).forEach(row -> lines.add(row.getUsername() + " | " + row.getStudentName() + " | " + row.getExamType()
+                + " | " + row.getSubject() + " | " + row.getMarks() + " | " + row.getGrade()));
+        return pdf(pdfReportService.create("Teacher academic report", lines), "class-results.pdf");
+    }
+
+    private List<Result> schoolResults(String school) {
+        return resultRepository.findAll().stream().filter(result -> school.equals(school(result))).toList();
+    }
+
+    private ClassResultSummary classResultSummary(SchoolClass clazz, List<Result> all, String school) {
+        List<Result> results = all.stream().filter(result -> clazz.getName().equalsIgnoreCase(result.getClassName())).toList();
+        Map<String, List<Result>> byStudent = results.stream().collect(Collectors.groupingBy(Result::getUsername));
+        long passedStudents = byStudent.values().stream().filter(items -> items.stream().mapToInt(Result::getMarks).average().orElse(0) >= 30).count();
+        double passPercentage = byStudent.isEmpty() ? 0 : (passedStudents * 100.0) / byStudent.size();
+        double average = results.isEmpty() ? 0 : results.stream().mapToInt(Result::getMarks).average().orElse(0);
+        return new ClassResultSummary(clazz.getName(), userRepository.findBySchoolCodeAndClassNameAndRoleOrderByFirstNameAsc(school, clazz.getName(), "STUDENT").size(),
+                results.size(), byStudent.size(), passedStudents, passPercentage, average,
+                countGrade(results, "A"), countGrade(results, "B"), countGrade(results, "C"), countGrade(results, "D"), countGrade(results, "F"));
+    }
+
+    private ResultStudentSummary resultStudentSummary(User student, List<Result> results) {
+        List<Result> mine = results.stream().filter(result -> student.getUsername().equalsIgnoreCase(result.getUsername())).toList();
+        double average = mine.isEmpty() ? 0 : mine.stream().mapToInt(Result::getMarks).average().orElse(0);
+        long passed = mine.stream().filter(result -> result.getMarks() >= 30).count();
+        double passPercentage = mine.isEmpty() ? 0 : (passed * 100.0) / mine.size();
+        return new ResultStudentSummary(student.getUsername(), displayName(student), student.getClassName(), mine.size(), average,
+                passed, passPercentage, grade(average), mine.isEmpty() || average < 50);
+    }
+
+    private List<ResultReportRow> resultRows(List<Result> results) {
+        Map<String, User> users = new HashMap<>();
+        for (Result result : results) userRepository.findByUsername(result.getUsername()).ifPresent(user -> users.put(result.getUsername(), user));
+        return results.stream().sorted(Comparator.comparing(Result::getUsername).thenComparing(Result::getExamType, Comparator.nullsLast(String::compareToIgnoreCase)))
+                .map(result -> new ResultReportRow(result.getUsername(), users.containsKey(result.getUsername()) ? displayName(users.get(result.getUsername())) : result.getUsername(),
+                        result.getClassName(), result.getExamType(), result.getCourseName(), result.getMarks(), result.getGrade())).toList();
+    }
+
+    private long countGrade(List<Result> results, String grade) { return results.stream().filter(result -> grade.equalsIgnoreCase(result.getGrade())).count(); }
+    private String grade(double average) { return average >= 75 ? "A" : average >= 65 ? "B" : average >= 45 ? "C" : average >= 30 ? "D" : "F"; }
+    private String displayName(User user) { return ((user.getFirstName() == null ? "" : user.getFirstName()) + " " + (user.getLastName() == null ? "" : user.getLastName())).trim(); }
+    private String trim(String value) { return value == null ? "" : value.trim(); }
+    private User admin(HttpSession session) { User user = (User) session.getAttribute("loggedInUser"); return user != null && "ADMIN".equalsIgnoreCase(user.getRole()) ? user : null; }
+    private User teacher(HttpSession session) { User user = (User) session.getAttribute("loggedInUser"); return user != null && "TEACHER".equalsIgnoreCase(user.getRole()) ? user : null; }
+    private ResponseEntity<byte[]> pdf(byte[] bytes, String filename) { return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"").contentType(MediaType.APPLICATION_PDF).body(bytes); }
+    private ResponseEntity<byte[]> redirectPdf() { return ResponseEntity.status(302).header(HttpHeaders.LOCATION, "/").build(); }
+
     private String school(User user) { return user.getSchoolCode() == null || user.getSchoolCode().isBlank() ? "DEFAULT" : user.getSchoolCode(); }
+    private String school(Result result) { return result.getSchoolCode() == null || result.getSchoolCode().isBlank() ? "DEFAULT" : result.getSchoolCode(); }
 
     private SchoolClass assignedClass(User teacher, String school) {
         if (teacher.getClassName() != null && !teacher.getClassName().isBlank()) {

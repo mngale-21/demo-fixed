@@ -24,7 +24,7 @@
             <a class="active" href="/admin_dashboard"><i class="fa-solid fa-grid-2"></i> Dashboard</a>
             <a href="/admin/subjects"><i class="fa-solid fa-book-open"></i> Subjects & classes</a>
             <a href="/admin/upload_page"><i class="fa-solid fa-user-plus"></i> Register students</a>
-            <a href="/admin/upload_results"><i class="fa-solid fa-file-arrow-up"></i> Upload results</a>
+            <a href="/admin/results_dashboard"><i class="fa-solid fa-chart-line"></i> Results reports</a>
             <a href="/admin/attendance_dashboard"><i class="fa-solid fa-calendar-check"></i> Attendance</a>
             <a class="logout" href="/logout"><i class="fa-solid fa-arrow-right-from-bracket"></i> Logout</a>
         </nav>
@@ -35,7 +35,7 @@
         <section class="app-grid compact-actions">
             <a class="app-card app-card-link" href="/admin/subjects"><span class="app-card-icon"><i class="fa-solid fa-book-open"></i></span><h3>Subjects & classes</h3><p>Manage the school catalogue and class setup.</p></a>
             <a class="app-card app-card-link" href="/admin/upload_page"><span class="app-card-icon"><i class="fa-solid fa-users"></i></span><h3>Student registry</h3><p>Register students manually or with Excel.</p></a>
-            <a class="app-card app-card-link" href="/admin/upload_results"><span class="app-card-icon"><i class="fa-solid fa-chart-line"></i></span><h3>Academic results</h3><p>Import and review performance records.</p></a>
+            <a class="app-card app-card-link" href="/admin/results_dashboard"><span class="app-card-icon"><i class="fa-solid fa-chart-line"></i></span><h3>Academic reports</h3><p>View pass rate, averages and grade totals.</p></a>
             <a class="app-card app-card-link" href="/admin/attendance_dashboard"><span class="app-card-icon"><i class="fa-solid fa-calendar-check"></i></span><h3>Attendance</h3><p>Review attendance and support learners.</p></a>
         </section>
 
@@ -44,7 +44,7 @@
             <div class="class-list" th:if="${!#lists.isEmpty(classSummaries)}">
                 <details class="class-summary" th:each="clazz:${classSummaries}">
                     <summary><span class="class-summary-title"><i class="fa-solid fa-chalkboard"></i><span><strong th:text="${clazz.name}">Form 1A</strong><span class="class-summary-meta" th:text="${(clazz.level == null ? '' : clazz.level)+' · '+(clazz.stream == null ? '' : clazz.stream)+' · '+(clazz.combination == null || clazz.combination.isBlank() ? 'No combination' : clazz.combination)}">Form 1 · Science</span></span></span><span class="app-badge"><span th:text="${clazz.studentCount}">0</span> wanafunzi</span></summary>
-                    <div class="class-summary-body"><div class="class-facts"><div class="class-fact"><small>Wanafunzi</small><strong th:text="${clazz.studentCount}">0</strong></div><div class="class-fact"><small>Mwalimu wa darasa</small><strong th:text="${clazz.teacherName}">Bado amepangiwa</strong></div><div class="class-fact"><small>Masomo</small><strong th:text="${#lists.size(clazz.subjects)}">0</strong></div></div><div><small class="app-muted">Masomo ya darasa</small><div class="subject-chips" th:if="${!#lists.isEmpty(clazz.subjects)}"><span class="subject-chip" th:each="subject:${clazz.subjects}" th:text="${subject.code+' · '+subject.name}">MATH · Mathematics</span></div><div class="empty-state" th:if="${#lists.isEmpty(clazz.subjects)}">Hakuna masomo yaliyopangwa bado.</div></div></div>
+                    <div class="class-summary-body"><div class="class-facts"><div class="class-fact"><small>Wanafunzi</small><strong th:text="${clazz.studentCount}">0</strong></div><div class="class-fact"><small>Mwalimu wa darasa</small><strong th:text="${clazz.teacherName}">Bado amepangiwa</strong></div><div class="class-fact"><small>Masomo</small><strong th:text="${#lists.size(clazz.subjects)}">0</strong></div><div class="class-fact"><small>Ufaulu</small><strong th:text="${#numbers.formatDecimal(clazz.passPercentage,1,1)+'%'}">0%</strong></div><div class="class-fact"><small>Wastani wa alama</small><strong th:text="${#numbers.formatDecimal(clazz.averageMarks,1,1)}">0</strong></div><div class="class-fact"><small>Attendance</small><strong th:text="${#numbers.formatDecimal(clazz.attendancePercentage,1,1)+'%'}">0%</strong></div></div><div><small class="app-muted">Grade totals</small><div class="subject-chips"><span class="subject-chip" th:text="${'A: '+clazz.gradeA}">A: 0</span><span class="subject-chip" th:text="${'B: '+clazz.gradeB}">B: 0</span><span class="subject-chip" th:text="${'C: '+clazz.gradeC}">C: 0</span><span class="subject-chip" th:text="${'D: '+clazz.gradeD}">D: 0</span><span class="subject-chip" th:text="${'F: '+clazz.gradeF}">F: 0</span></div><small class="app-muted" style="display:block;margin-top:12px">Masomo ya darasa</small><div class="subject-chips" th:if="${!#lists.isEmpty(clazz.subjects)}"><span class="subject-chip" th:each="subject:${clazz.subjects}" th:text="${subject.code+' · '+subject.name}">MATH · Mathematics</span></div><div class="empty-state" th:if="${#lists.isEmpty(clazz.subjects)}">Hakuna masomo yaliyopangwa bado.</div></div></div>
                 </details>
             </div>
             <div class="empty-state" th:if="${#lists.isEmpty(classSummaries)}">Bado hakuna madarasa. Tumia “Panga madarasa” kuanza.</div>
