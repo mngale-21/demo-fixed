@@ -13,7 +13,7 @@
     <h1 th:text="#{password.reset.header}">Forgot your password?</h1>
     <p class="lead" th:text="#{password.reset.subtitle}">Enter your registered email and we will send a secure reset link.</p>
     <div th:if="${error}" class="app-alert error" th:text="${error}"></div><div th:if="${message}" class="app-alert success" th:text="${message}"></div>
-    <form class="auth-form" th:action="@{/forgot_password}" method="post"><label for="email" th:text="#{placeholder.email}">Registered email<input id="email" type="email" name="email" autocomplete="email" th:placeholder="#{placeholder.email}" required></label><button class="app-btn" type="submit"><i class="fa-solid fa-paper-plane"></i><span th:text="#{btn.send.reset}">Send reset link</span></button></form>
+    <form class="auth-form" th:action="@{/forgot_password}" method="post"><label for="email">Registered email<input id="email" type="email" name="email" autocomplete="email" th:placeholder="#{placeholder.email}" required></label><button class="app-btn" type="submit"><i class="fa-solid fa-paper-plane"></i><span th:text="#{btn.send.reset}">Send reset link</span></button></form>
     <a class="auth-back" href="/" th:text="#{link.back.login}"><i class="fa-solid fa-arrow-left"></i> Back to login</a>
 </main>
 <script src="/js/app.js" defer></script>
