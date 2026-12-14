@@ -1,7 +1,7 @@
 # Hatua ya kwanza: Jenga mradi (Build)
 FROM maven:3.8.5-openjdk-17 AS build
 COPY . .
-RUN mvn clean package -DskipTests
+RUN mvn -s .mvn/render-settings.xml clean package -DskipTests
 
 # Hatua ya pili: Run mradi
 FROM eclipse-temurin:17-jre-alpine
