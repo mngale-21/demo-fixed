@@ -10,4 +10,4 @@ Connect this repository to Render as a **Web Service** and select the included `
 - `APP_PUBLIC_URL`: the public Render URL, for example `https://amateur-school-system.onrender.com`.
 - `INITIAL_ADMIN_USERNAME`, `INITIAL_ADMIN_PASSWORD` (8+ characters) and `INITIAL_ADMIN_EMAIL`: used once to create the first admin when the database is empty. Remove or rotate the password after first login.
 
-On first boot Hibernate creates the new `subjects`, `school_classes` and added tenant/result columns with `ddl-auto=update`. Create the first admin account using the existing database seed/data, then open **Subjects & Classes** to add subjects, classes and teachers.
+On first boot Hibernate creates the new `subjects`, `school_classes` and added tenant/result columns with `ddl-auto=update`. If the database is empty, the three `INITIAL_ADMIN_*` variables create the first admin once; then open **Subjects & Classes** to add subjects, classes and teachers.
