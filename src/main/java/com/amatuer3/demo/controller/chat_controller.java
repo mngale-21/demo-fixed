@@ -1,6 +1,7 @@
 package com.amatuer3.demo.controller;
 
 import com.amatuer3.demo.model.User;
+import com.amatuer3.demo.model.Subject;
 import com.amatuer3.demo.Repository.SubjectRepository;
 import com.amatuer3.demo.Repository.SchoolClassRepository;
 import com.amatuer3.demo.service.ChatService;
