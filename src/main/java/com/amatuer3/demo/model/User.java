@@ -27,6 +27,13 @@ public class User {
 
     private String role = "STUDENT";
 
+    /** Tenant key; DEFAULT keeps existing single-school data compatible. */
+    @Column(name = "school_code", length = 80)
+    private String schoolCode = "DEFAULT";
+
+    @Column(name = "class_name", length = 80)
+    private String className;
+
     @Column(unique = true)
     private String email;
 
@@ -43,6 +50,9 @@ public class User {
 
     @Column(name = "reset_token")
     private String resetToken;
+
+    @Column(name = "reset_token_expires_at")
+    private LocalDateTime resetTokenExpiresAt;
 
     @Column(name = "is_profile_complete")
     private boolean isProfileComplete = false;
@@ -108,6 +118,12 @@ public class User {
         this.role = role;
     }
 
+    public String getSchoolCode() { return schoolCode; }
+    public void setSchoolCode(String schoolCode) { this.schoolCode = schoolCode; }
+
+    public String getClassName() { return className; }
+    public void setClassName(String className) { this.className = className; }
+
     public String getEmail() {
         return email;
     }
@@ -171,6 +187,9 @@ public class User {
     public void setResetToken(String resetToken) {
         this.resetToken = resetToken;
     }
+
+    public LocalDateTime getResetTokenExpiresAt() { return resetTokenExpiresAt; }
+    public void setResetTokenExpiresAt(LocalDateTime resetTokenExpiresAt) { this.resetTokenExpiresAt = resetTokenExpiresAt; }
 
     public boolean isProfileComplete() {
         return isProfileComplete;

@@ -1,137 +1,107 @@
 package com.amatuer3.demo.controller;
 
-import java.util.Optional;
-import java.util.UUID;
-import com.amatuer3.demo.model.User;
 import com.amatuer3.demo.Repository.UserRepository;
+import com.amatuer3.demo.model.User;
 import jakarta.servlet.http.HttpSession;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
+import java.time.LocalDateTime;
+import java.util.Optional;
+import java.util.UUID;
+
 @Controller
 public class LoginController {
+    private final UserRepository userRepository;
+    private final JavaMailSender mailSender;
+    private final PasswordEncoder passwordEncoder;
 
-    @Autowired
-    private UserRepository userRepository;
+    @Value("${app.public-url:http://localhost:8080}")
+    private String publicUrl;
 
-    @Autowired
-    private JavaMailSender mailSender;
-
-    @GetMapping("/")
-    public String showLogin() {
-        return "Login";
+    public LoginController(UserRepository userRepository, JavaMailSender mailSender,
+                           PasswordEncoder passwordEncoder) {
+        this.userRepository = userRepository;
+        this.mailSender = mailSender;
+        this.passwordEncoder = passwordEncoder;
     }
 
+    @GetMapping("/")
+    public String showLogin() { return "Login"; }
+
     @PostMapping("/login")
-    public String handleLogin(@RequestParam String username, 
-                              @RequestParam String password, 
-                              HttpSession session,
-                              Model model) {
-        
-        Optional<User> userOpt = userRepository.findByUsername(username);
-
-        if (userOpt.isPresent()) {
-            User user = userOpt.get();
-            boolean isValid = false;
-
-            if (user.getPassword() != null && !user.getPassword().isEmpty()) {
-                isValid = user.getPassword().equals(password);
-            } else {
-                isValid = user.getMiddleName() != null && user.getMiddleName().equalsIgnoreCase(password);
-            }
-
-            if (isValid) {
-                session.setAttribute("loggedInUser", user);
-                if ("ADMIN".equalsIgnoreCase(user.getRole())) {
-                    return "redirect:/admin_dashboard";
-                } else {
-                    return "redirect:/student_dashboard";
-                }
-            } else {
-                model.addAttribute("error", "Incorrect Password or Grandfather's Name!");
-            }
-        } else {
-            model.addAttribute("error", "Registration Number not found!");
+    public String handleLogin(@RequestParam String username, @RequestParam String password,
+                              HttpSession session, Model model) {
+        Optional<User> userOpt = userRepository.findByUsername(username.trim());
+        if (userOpt.isEmpty() || !matchesPassword(userOpt.get(), password)) {
+            model.addAttribute("error", "Namba ya usajili au nenosiri si sahihi.");
+            return "Login";
         }
-        return "Login";
+        User user = userOpt.get();
+        user.setSchoolCode(defaultSchool(user.getSchoolCode()));
+        if (!isBcrypt(user.getPassword())) {
+            user.setPassword(passwordEncoder.encode(password));
+            userRepository.save(user);
+        }
+        session.setAttribute("loggedInUser", user);
+        String role = safeRole(user.getRole());
+        if ("ADMIN".equals(role)) return "redirect:/admin_dashboard";
+        if ("TEACHER".equals(role)) return "redirect:/teacher_dashboard";
+        return "redirect:/student_dashboard";
     }
 
     @GetMapping("/admin_dashboard")
     public String showAdminDashboard(HttpSession session, Model model) {
-        User user = (User) session.getAttribute("loggedInUser");
-        if (user == null || !"ADMIN".equalsIgnoreCase(user.getRole())) {
-            return "redirect:/"; 
-        }
+        User user = requireRole(session, "ADMIN");
+        if (user == null) return "redirect:/";
         model.addAttribute("currentUser", user);
         return "admin_dashboard";
     }
 
+    @GetMapping("/teacher_dashboard")
+    public String showTeacherDashboard(HttpSession session, Model model) {
+        User user = requireRole(session, "TEACHER");
+        if (user == null) return "redirect:/";
+        model.addAttribute("currentUser", user);
+        return "teacher_dashboard";
+    }
+
     @GetMapping("/student_dashboard")
     public String showStudentDashboard(HttpSession session, Model model) {
-        User user = (User) session.getAttribute("loggedInUser");
-        if (user == null || !"STUDENT".equalsIgnoreCase(user.getRole())) {
-            return "redirect:/"; 
-        }
-        model.addAttribute("currentUser", user); 
+        User user = requireRole(session, "STUDENT");
+        if (user == null) return "redirect:/";
+        model.addAttribute("currentUser", user);
         return "student_dashboard";
     }
 
-    // --- DISPLAY CHANGE PASSWORD PAGE ---
     @GetMapping("/change_password")
     public String showChangePasswordPage(HttpSession session) {
-        if (session.getAttribute("loggedInUser") == null) {
-            return "redirect:/";
-        }
-        return "ResetPassword"; 
+        return session.getAttribute("loggedInUser") == null ? "redirect:/" : "ResetPassword";
     }
 
-    // --- HANDLE CHANGE PASSWORD ACTION ---
     @PostMapping("/change_password")
-    public String handlePasswordChange(@RequestParam String oldPassword, 
-                                       @RequestParam String newPassword, 
-                                       HttpSession session, 
-                                       Model model) {
-        
+    public String handlePasswordChange(@RequestParam String oldPassword, @RequestParam String newPassword,
+                                       HttpSession session, Model model) {
         User loggedInUser = (User) session.getAttribute("loggedInUser");
-
-        if (loggedInUser == null) {
-            return "redirect:/";
+        if (loggedInUser == null) return "redirect:/";
+        if (newPassword == null || newPassword.length() < 8 || !matchesPassword(loggedInUser, oldPassword)) {
+            model.addAttribute("error", "Nenosiri la zamani si sahihi au jipya ni fupi (angalau herufi 8).");
+            return "ResetPassword";
         }
-
-        if (!loggedInUser.getPassword().equals(oldPassword)) {
-            model.addAttribute("error", "Password ya zamani siyo sahihi! Jaribu tena.");
-            return "ResetPassword"; 
-        }
-
-        return userRepository.findById(loggedInUser.getId()).map(user -> {
-            user.setPassword(newPassword);
-            userRepository.save(user);
-            session.setAttribute("loggedInUser", user);
-            model.addAttribute("message", "Password imebadilishwa kikamilifu!");
-            return "Login"; 
-        }).orElse("redirect:/");
-    }
-
-    // --- FORGOT PASSWORD SECTION ---
-    @PostMapping("/update_password")
-    public String updatePassword(@RequestParam String token, @RequestParam String password, Model model) {
-        Optional<User> userOpt = userRepository.findByResetToken(token);
-        if (userOpt.isPresent()) {
-            User user = userOpt.get();
-            user.setPassword(password); 
-            user.setResetToken(null); 
-            userRepository.save(user);
-            model.addAttribute("message", "Password imebadilishwa! Ingia sasa.");
-            return "Login";
-        }
-        model.addAttribute("error", "Token is invalid or expired.");
-        return "Login";
+        User user = userRepository.findById(loggedInUser.getId()).orElse(null);
+        if (user == null) return "redirect:/";
+        user.setPassword(passwordEncoder.encode(newPassword));
+        userRepository.save(user);
+        session.setAttribute("loggedInUser", user);
+        model.addAttribute("message", "Nenosiri limebadilishwa kikamilifu.");
+        return "ResetPassword";
     }
 
     @GetMapping("/forgot_password")
@@ -139,41 +109,81 @@ public class LoginController {
 
     @PostMapping("/forgot_password")
     public String processForgotPassword(@RequestParam String email, Model model) {
-        Optional<User> userOpt = userRepository.findByEmail(email);
+        String generic = "Kama barua pepe ipo, kiungo cha kubadili nenosiri kimetumwa.";
+        Optional<User> userOpt = userRepository.findByEmail(email.trim().toLowerCase());
         if (userOpt.isPresent()) {
             User user = userOpt.get();
-            String token = UUID.randomUUID().toString();
-            user.setResetToken(token);
+            user.setResetToken(UUID.randomUUID().toString());
+            user.setResetTokenExpiresAt(LocalDateTime.now().plusMinutes(30));
             userRepository.save(user);
-            String resetLink = "http://localhost:6467/reset_password?token=" + token; 
             try {
                 SimpleMailMessage message = new SimpleMailMessage();
                 message.setTo(user.getEmail());
-                message.setSubject("Password Reset Request");
-                message.setText("Habari " + user.getFirstName() + ",\n\nBonyeza link hii: " + resetLink);
+                message.setSubject("Amateur System - Password reset");
+                message.setText("Habari " + user.getFirstName() + ",\n\n" +
+                        "Tumia kiungo hiki ndani ya dakika 30 kubadili nenosiri: " +
+                        publicUrl.replaceAll("/$", "") + "/reset_password?token=" + user.getResetToken());
                 mailSender.send(message);
-                model.addAttribute("message", "Email imetumwa!");
-            } catch (Exception e) {
-                model.addAttribute("error", "Tatizo la Email.");
-            }
-        } else {
-            model.addAttribute("error", "Email haipo.");
+            } catch (Exception ignored) { }
         }
+        model.addAttribute("message", generic);
         return "Forgot";
     }
 
     @GetMapping("/reset_password")
     public String showResetPasswordForm(@RequestParam String token, Model model) {
-        if (userRepository.findByResetToken(token).isPresent()) {
+        if (validToken(token)) {
             model.addAttribute("token", token);
-            return "ResetPassword"; 
+            return "ResetPassword";
         }
-        return "redirect:/";
+        model.addAttribute("error", "Kiungo kimekwisha muda wake. Omba kingine.");
+        return "Forgot";
+    }
+
+    @PostMapping("/update_password")
+    public String updatePassword(@RequestParam String token, @RequestParam String password, Model model) {
+        if (password == null || password.length() < 8) {
+            model.addAttribute("token", token);
+            model.addAttribute("error", "Nenosiri lazima liwe na angalau herufi 8.");
+            return "ResetPassword";
+        }
+        User user = userRepository.findByResetToken(token).orElse(null);
+        if (user == null || !validToken(user)) {
+            model.addAttribute("error", "Kiungo si sahihi au kimekwisha muda wake.");
+            return "Forgot";
+        }
+        user.setPassword(passwordEncoder.encode(password));
+        user.setResetToken(null);
+        user.setResetTokenExpiresAt(null);
+        userRepository.save(user);
+        model.addAttribute("message", "Nenosiri limebadilishwa. Ingia sasa.");
+        return "Login";
     }
 
     @GetMapping("/logout")
     public String logout(HttpSession session) {
         session.invalidate();
-        return "Login";
+        return "redirect:/";
+    }
+
+    private boolean matchesPassword(User user, String candidate) {
+        if (user.getPassword() == null || candidate == null) return false;
+        return isBcrypt(user.getPassword()) ? passwordEncoder.matches(candidate, user.getPassword())
+                : user.getPassword().equals(candidate)
+                || (user.getMiddleName() != null && user.getPassword().isBlank()
+                    && user.getMiddleName().equalsIgnoreCase(candidate));
+    }
+    private boolean isBcrypt(String value) { return value != null && value.startsWith("$2"); }
+    private String safeRole(String role) { return role == null ? "STUDENT" : role.trim().toUpperCase(); }
+    private String defaultSchool(String code) { return code == null || code.isBlank() ? "DEFAULT" : code; }
+    private User requireRole(HttpSession session, String role) {
+        User user = (User) session.getAttribute("loggedInUser");
+        return user != null && role.equalsIgnoreCase(user.getRole()) ? user : null;
+    }
+    private boolean validToken(String token) {
+        return token != null && userRepository.findByResetToken(token).map(this::validToken).orElse(false);
+    }
+    private boolean validToken(User user) {
+        return user.getResetTokenExpiresAt() != null && user.getResetTokenExpiresAt().isAfter(LocalDateTime.now());
     }
 }

@@ -1,6 +1,8 @@
 package com.amatuer3.demo.controller;
 
 import com.amatuer3.demo.model.User;
+import com.amatuer3.demo.Repository.SubjectRepository;
+import com.amatuer3.demo.Repository.SchoolClassRepository;
 import com.amatuer3.demo.service.ChatService;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,6 +19,12 @@ public class chat_controller {
     @Autowired
     private ChatService chatService;
 
+    @Autowired
+    private SubjectRepository subjectRepository;
+
+    @Autowired
+    private SchoolClassRepository schoolClassRepository;
+
     @PostMapping
     public ResponseEntity<Map<String, String>> chat(@RequestBody ChatRequest request, HttpSession session) {
         User user = (User) session.getAttribute("loggedInUser");
@@ -30,19 +38,21 @@ public class chat_controller {
         String systemPrompt;
 
         if ("ADMIN".equals(role)) {
+            String school = user.getSchoolCode() == null ? "DEFAULT" : user.getSchoolCode();
             systemPrompt = "You are the AI assistant inside a school Attendance & Results management system, " +
                     "helping an ADMIN user named " + user.getFirstName() + ". " +
                     "You can explain how to use the system (uploading results, managing attendance, registering students), " +
                     "answer general school-administration questions, and help draft messages to parents/students. " +
-                    "You do not have direct access to the database, so if asked for specific student records, " +
-                    "explain that live data lookup isn't wired in yet and point them to the right dashboard section. " +
+                    "The current school has " + subjectRepository.findBySchoolCodeAndActiveTrueOrderByNameAsc(school).size() +
+                    " active subjects and " + schoolClassRepository.findBySchoolCodeAndActiveTrueOrderByNameAsc(school).size() + " active classes. " +
+                    "Never invent student records and never ask for passwords or API keys. " +
                     "Keep answers concise and practical.";
         } else {
             systemPrompt = "You are a friendly study-support AI assistant inside a school system, " +
                     "helping a STUDENT named " + user.getFirstName() + ". " +
                     "You can explain how to use the system (viewing results, checking attendance, updating profile), " +
                     "help with general study questions and exam prep, and encourage good study habits. " +
-                    "You do not have direct access to this student's grades or attendance unless they paste them in. " +
+                    "You do not reveal private records or credentials. " +
                     "Keep answers concise, encouraging, and age-appropriate.";
         }
 

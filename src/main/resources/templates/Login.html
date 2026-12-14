@@ -269,6 +269,8 @@
             <div th:if="${param.error}" class="error-msg">
                 Invalid Registration Number or Password.
             </div>
+            <div th:if="${error}" class="error-msg" th:text="${error}"></div>
+            <div th:if="${message}" style="color:#86efac;background:#14532d55;padding:12px;border-radius:12px;margin-bottom:20px;text-align:center" th:text="${message}"></div>
 
             <form th:action="@{/login}" method="POST">
                 <div class="input-group">

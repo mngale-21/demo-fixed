@@ -1,6 +1,7 @@
 package com.amatuer3.demo.model;
 
 import jakarta.persistence.*;
+import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "results")
@@ -15,6 +16,21 @@ public class Result {
     private int marks;          // Alama alizopata
     private String grade;       // A, B, C, D, au F
     private String examType;    // Mfano: "Terminal", "Annual", "Mock"
+
+    @Column(name = "subject_code", length = 30)
+    private String subjectCode;
+
+    @Column(name = "class_name", length = 80)
+    private String className;
+
+    @Column(name = "teacher_username", length = 120)
+    private String teacherUsername;
+
+    @Column(name = "school_code", length = 80)
+    private String schoolCode = "DEFAULT";
+
+    @Column(name = "created_at", updatable = false)
+    private LocalDateTime createdAt = LocalDateTime.now();
 
     // --- CONSTRUCTORS ---
     public Result() {}
@@ -37,4 +53,14 @@ public class Result {
 
     public String getExamType() { return examType; }
     public void setExamType(String examType) { this.examType = examType; }
+
+    public String getSubjectCode() { return subjectCode; }
+    public void setSubjectCode(String subjectCode) { this.subjectCode = subjectCode; }
+    public String getClassName() { return className; }
+    public void setClassName(String className) { this.className = className; }
+    public String getTeacherUsername() { return teacherUsername; }
+    public void setTeacherUsername(String teacherUsername) { this.teacherUsername = teacherUsername; }
+    public String getSchoolCode() { return schoolCode; }
+    public void setSchoolCode(String schoolCode) { this.schoolCode = schoolCode; }
+    public LocalDateTime getCreatedAt() { return createdAt; }
 }

@@ -66,7 +66,7 @@ public class ResultController {
     @GetMapping("/admin/upload_results")
 public String showUploadPage(HttpSession session) {
     User user = (User) session.getAttribute("loggedInUser");
-    if (user == null || !"ADMIN".equalsIgnoreCase(user.getRole())) {
+    if (user == null || !("ADMIN".equalsIgnoreCase(user.getRole()) || "TEACHER".equalsIgnoreCase(user.getRole()))) {
         return "redirect:/";
     }
     // BADILISHA HAPA: Ilandane na jina la file lako halisi
@@ -78,7 +78,14 @@ public String showUploadPage(HttpSession session) {
     // ==========================================
     @PostMapping("/admin/perform_upload")
     public String uploadExcel(@RequestParam("file") MultipartFile file, 
-                              @RequestParam("examType") String examType) {
+                              @RequestParam("examType") String examType,
+                              @RequestParam(value = "subjectCode", required = false, defaultValue = "") String subjectCode,
+                              @RequestParam(value = "className", required = false, defaultValue = "") String className,
+                              HttpSession session) {
+        User uploader = (User) session.getAttribute("loggedInUser");
+        if (uploader == null || !("ADMIN".equalsIgnoreCase(uploader.getRole()) || "TEACHER".equalsIgnoreCase(uploader.getRole()))) {
+            return "redirect:/";
+        }
         if (file.isEmpty()) return "redirect:/admin/upload_results?error";
 
         try (InputStream is = file.getInputStream(); Workbook workbook = new XSSFWorkbook(is)) {
@@ -95,6 +102,10 @@ public String showUploadPage(HttpSession session) {
                     r.setCourseName(row.getCell(1).getStringCellValue().trim());
                     r.setMarks((int) row.getCell(2).getNumericCellValue());
                     r.setExamType(examType);
+                    r.setSubjectCode(subjectCode == null ? "" : subjectCode.trim().toUpperCase());
+                    r.setClassName(className == null ? "" : className.trim());
+                    r.setTeacherUsername(uploader.getUsername());
+                    r.setSchoolCode(uploader.getSchoolCode() == null ? "DEFAULT" : uploader.getSchoolCode());
                     
                     calculateAndSetGrade(r);
                     resultsList.add(r);
