@@ -26,9 +26,8 @@ public class DemoApplication {
                                      @Value("${INITIAL_STUDENT_USERNAME:}") String studentUsername,
                                      @Value("${INITIAL_STUDENT_PASSWORD:}") String studentPassword) {
         return args -> {
-            if (username != null && !username.isBlank() && password != null && password.length() >= 8
-                    && users.findByUsername(username.trim()).isEmpty()) {
-                User admin = new User();
+            if (username != null && !username.isBlank() && password != null && password.length() >= 8) {
+                User admin = users.findByUsername(username.trim()).orElseGet(User::new);
                 admin.setUsername(username.trim()); admin.setFirstName("System");
                 admin.setMiddleName("Administrator"); admin.setLastName("Account");
                 admin.setRole("ADMIN"); admin.setSchoolCode("DEFAULT");
@@ -37,8 +36,8 @@ public class DemoApplication {
                 users.save(admin);
             }
             if (studentUsername != null && !studentUsername.isBlank() && studentPassword != null
-                    && studentPassword.length() >= 8 && users.findByUsername(studentUsername.trim()).isEmpty()) {
-                User student = new User();
+                    && studentPassword.length() >= 8) {
+                User student = users.findByUsername(studentUsername.trim()).orElseGet(User::new);
                 student.setUsername(studentUsername.trim()); student.setFirstName("Demo");
                 student.setMiddleName("Student"); student.setLastName("Account");
                 student.setRole("STUDENT"); student.setSchoolCode("DEFAULT");
