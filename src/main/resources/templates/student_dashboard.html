@@ -6,6 +6,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"><link rel="stylesheet" href="/css/app.css">
 </head>
 <body class="app-body">
+<div th:replace="~{fragments :: languageSwitcher}"></div>
 <div class="app-sidebar-shell">
     <aside class="app-sidebar">
         <a class="app-brand" href="/student_dashboard"><span class="app-brand-mark"><i class="fa-solid fa-graduation-cap"></i></span><span>AMATEUR<br><small style="color:var(--muted);font-size:.62rem;letter-spacing:.16em">STUDENT OS</small></span></a>
@@ -21,6 +22,7 @@
     <main class="app-main">
         <header class="app-topbar"><div><p class="app-eyebrow" style="color:var(--primary);margin-bottom:4px" th:text="#{student.portal.label}">STUDENT PORTAL</p><h2 style="margin:0;letter-spacing:-.04em">My learning space</h2></div><span class="app-user-chip"><i class="fa-solid fa-id-card" style="color:var(--primary)"></i><span th:text="${currentUser.username}">student001</span></span></header>
         <section class="app-hero"><p class="app-eyebrow">Amateur System</p><h1><span th:text="#{welcome.text}">Welcome</span>, <span th:text="${currentUser.firstName != null ? currentUser.firstName : 'Student'}">Student</span>.</h1><p th:text="#{welcome.subtitle.student}">Your academic records and system features are ready.</p></section>
+        <section class="app-card" style="margin-top:24px"><div style="display:flex;justify-content:space-between;gap:16px;align-items:flex-start;flex-wrap:wrap"><div><span class="app-card-icon"><i class="fa-solid fa-book-open"></i></span><h3 th:text="#{student.subjects.title}">Masomo yangu</h3><p th:if="${studentClass != null && !studentClass.isBlank()}" th:text="${'Darasa: '+studentClass}">Darasa</p><p th:if="${studentClass == null || studentClass.isBlank()}" th:text="#{student.subjects.noClass}">Bado hujapangiwa darasa.</p></div><span class="app-badge" th:text="${#lists.size(subjects)}">0</span></div><div th:if="${#lists.isEmpty(subjects)}" class="app-alert info" th:text="#{student.subjects.empty}">Admin hajapanga masomo ya darasa hili bado.</div><div th:if="${!#lists.isEmpty(subjects)}" class="app-list-row" th:each="subject:${subjects}"><span><strong th:text="${subject.code}">MATH</strong><small class="app-muted" th:text="${subject.name}">Mathematics</small></span><span class="app-badge" th:text="#{student.subjects.active}">Active</span></div></section>
         <section class="app-grid">
             <a class="app-card app-card-link" href="/student/results"><span class="app-card-icon"><i class="fa-solid fa-chart-column"></i></span><h3 th:text="#{nav.results}">Exam results</h3><p>Review your latest marks and academic progress.</p></a>
             <a class="app-card app-card-link" href="/student/attendance"><span class="app-card-icon"><i class="fa-solid fa-calendar-check"></i></span><h3 th:text="#{nav.attendance}">Attendance</h3><p>Track attendance records and stay consistent.</p></a>

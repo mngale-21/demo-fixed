@@ -107,13 +107,44 @@ public class AdminController {
         String cleanClass = className.trim();
         String cleanSubject = subjectCode.trim().toUpperCase();
         if (schoolClassRepository.findBySchoolCodeAndName(school, cleanClass).isPresent()
-                && subjectRepository.findBySchoolCodeAndCode(school, cleanSubject).isPresent()
-                && classSubjectRepository.findBySchoolCodeAndClassNameAndSubjectCode(school, cleanClass, cleanSubject).isEmpty()) {
-            ClassSubject link = new ClassSubject();
-            link.setSchoolCode(school); link.setClassName(cleanClass); link.setSubjectCode(cleanSubject);
+                && subjectRepository.findBySchoolCodeAndCode(school, cleanSubject).isPresent()) {
+            ClassSubject link = classSubjectRepository.findBySchoolCodeAndClassNameAndSubjectCode(school, cleanClass, cleanSubject)
+                    .orElseGet(ClassSubject::new);
+            link.setSchoolCode(school); link.setClassName(cleanClass); link.setSubjectCode(cleanSubject); link.setActive(true);
             classSubjectRepository.save(link);
         }
         return "redirect:/admin/subjects?success=class_subject";
+    }
+
+    @PostMapping("/admin/class-subjects/remove")
+    public String removeSubjectFromClass(@RequestParam Long id, HttpSession session) {
+        User admin = admin(session);
+        if (admin == null) return "redirect:/";
+        classSubjectRepository.findById(id).filter(link -> school(admin).equals(school(link.getSchoolCode()))).ifPresent(link -> {
+            link.setActive(false);
+            classSubjectRepository.save(link);
+        });
+        return "redirect:/admin/subjects?success=subject_removed";
+    }
+
+    @PostMapping("/admin/subjects/bulk")
+    public String createSubjectsFromCatalog(@RequestParam String catalog, HttpSession session) {
+        User admin = admin(session);
+        if (admin == null) return "redirect:/";
+        String school = school(admin);
+        for (String rawLine : catalog == null ? new String[0] : catalog.split("\\R")) {
+            String line = rawLine.trim();
+            if (line.isBlank() || line.startsWith("#")) continue;
+            String[] parts = line.split("\\s*[|,;\\t]\\s*", 2);
+            if (parts.length < 2) continue;
+            String code = parts[0].trim().toUpperCase();
+            String name = parts[1].trim();
+            if (!code.isBlank() && !name.isBlank() && subjectRepository.findBySchoolCodeAndCode(school, code).isEmpty()) {
+                Subject subject = new Subject(); subject.setCode(code); subject.setName(name); subject.setSchoolCode(school);
+                subjectRepository.save(subject);
+            }
+        }
+        return "redirect:/admin/subjects?success=subjects_catalog";
     }
 
     @PostMapping("/admin/teachers")
@@ -257,6 +288,7 @@ public class AdminController {
         return user != null && "ADMIN".equalsIgnoreCase(user.getRole()) ? user : null;
     }
     private String school(User user) { return user.getSchoolCode() == null || user.getSchoolCode().isBlank() ? "DEFAULT" : user.getSchoolCode(); }
+    private String school(String code) { return code == null || code.isBlank() ? "DEFAULT" : code; }
 
     private void setClassIfValid(User user, String className, String school) {
         if (className != null && !className.isBlank() && schoolClassRepository.findBySchoolCodeAndName(school, className.trim()).isPresent()) {

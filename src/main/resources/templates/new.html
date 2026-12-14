@@ -6,6 +6,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"><link rel="stylesheet" href="/css/app.css">
 </head>
 <body class="app-body">
+<div th:replace="~{fragments :: languageSwitcher}"></div>
 <main class="app-shell">
     <header class="app-topbar"><a class="app-brand" href="/admin_dashboard"><span class="app-brand-mark"><i class="fa-solid fa-graduation-cap"></i></span><span>AMATEUR SYSTEM</span></a><a class="app-btn secondary" href="/admin_dashboard"><i class="fa-solid fa-arrow-left"></i> Dashboard</a></header>
     <section class="app-hero"><p class="app-eyebrow">STUDENT REGISTRY</p><h1>Sajili mwanafunzi na umweke kwenye darasa.</h1><p>Chagua darasa la mwanafunzi wakati wa usajili. Excel inakubali column ya ziada ya <strong>Class</strong> baada ya Last Name.</p></section>

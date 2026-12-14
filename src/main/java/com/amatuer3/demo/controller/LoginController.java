@@ -3,6 +3,9 @@ package com.amatuer3.demo.controller;
 import com.amatuer3.demo.Repository.UserRepository;
 import com.amatuer3.demo.Repository.SchoolClassRepository;
 import com.amatuer3.demo.Repository.AttendanceRepository;
+import com.amatuer3.demo.Repository.SubjectRepository;
+import com.amatuer3.demo.Repository.ClassSubjectRepository;
+import com.amatuer3.demo.model.Subject;
 import com.amatuer3.demo.model.User;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.beans.factory.annotation.Value;
@@ -19,6 +22,8 @@ import java.time.LocalDateTime;
 import java.util.Optional;
 import java.time.LocalDate;
 import java.util.UUID;
+import java.util.List;
+import java.util.stream.Collectors;
 
 @Controller
 public class LoginController {
@@ -27,18 +32,23 @@ public class LoginController {
     private final PasswordEncoder passwordEncoder;
     private final SchoolClassRepository schoolClassRepository;
     private final AttendanceRepository attendanceRepository;
+    private final SubjectRepository subjectRepository;
+    private final ClassSubjectRepository classSubjectRepository;
 
     @Value("${app.public-url:http://localhost:8080}")
     private String publicUrl;
 
     public LoginController(UserRepository userRepository, JavaMailSender mailSender,
                            PasswordEncoder passwordEncoder, SchoolClassRepository schoolClassRepository,
-                           AttendanceRepository attendanceRepository) {
+                           AttendanceRepository attendanceRepository, SubjectRepository subjectRepository,
+                           ClassSubjectRepository classSubjectRepository) {
         this.userRepository = userRepository;
         this.mailSender = mailSender;
         this.passwordEncoder = passwordEncoder;
         this.schoolClassRepository = schoolClassRepository;
         this.attendanceRepository = attendanceRepository;
+        this.subjectRepository = subjectRepository;
+        this.classSubjectRepository = classSubjectRepository;
     }
 
     @GetMapping("/")
@@ -99,7 +109,17 @@ public class LoginController {
         User user = requireRole(session, "STUDENT");
         if (user == null) return "redirect:/";
         model.addAttribute("currentUser", user);
+        model.addAttribute("studentClass", user.getClassName());
+        model.addAttribute("subjects", subjectsForStudent(user));
         return "student_dashboard";
+    }
+
+    private List<Subject> subjectsForStudent(User student) {
+        String school = defaultSchool(student.getSchoolCode());
+        if (student.getClassName() == null || student.getClassName().isBlank()) return List.of();
+        return classSubjectRepository.findBySchoolCodeAndClassNameAndActiveTrueOrderBySubjectCodeAsc(school, student.getClassName().trim())
+                .stream().map(link -> subjectRepository.findBySchoolCodeAndCode(school, link.getSubjectCode()).orElse(null))
+                .filter(java.util.Objects::nonNull).collect(Collectors.toList());
     }
 
     @GetMapping("/change_password")
