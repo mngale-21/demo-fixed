@@ -1,6 +1,8 @@
 package com.amatuer3.demo.controller;
 
 import com.amatuer3.demo.Repository.UserRepository;
+import com.amatuer3.demo.Repository.SchoolClassRepository;
+import com.amatuer3.demo.Repository.AttendanceRepository;
 import com.amatuer3.demo.model.User;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.beans.factory.annotation.Value;
@@ -15,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 import java.time.LocalDateTime;
 import java.util.Optional;
+import java.time.LocalDate;
 import java.util.UUID;
 
 @Controller
@@ -22,15 +25,20 @@ public class LoginController {
     private final UserRepository userRepository;
     private final JavaMailSender mailSender;
     private final PasswordEncoder passwordEncoder;
+    private final SchoolClassRepository schoolClassRepository;
+    private final AttendanceRepository attendanceRepository;
 
     @Value("${app.public-url:http://localhost:8080}")
     private String publicUrl;
 
     public LoginController(UserRepository userRepository, JavaMailSender mailSender,
-                           PasswordEncoder passwordEncoder) {
+                           PasswordEncoder passwordEncoder, SchoolClassRepository schoolClassRepository,
+                           AttendanceRepository attendanceRepository) {
         this.userRepository = userRepository;
         this.mailSender = mailSender;
         this.passwordEncoder = passwordEncoder;
+        this.schoolClassRepository = schoolClassRepository;
+        this.attendanceRepository = attendanceRepository;
     }
 
     @GetMapping("/")
@@ -70,6 +78,19 @@ public class LoginController {
         User user = requireRole(session, "TEACHER");
         if (user == null) return "redirect:/";
         model.addAttribute("currentUser", user);
+        String school = defaultSchool(user.getSchoolCode());
+        var clazz = user.getClassName() == null ? null : schoolClassRepository.findBySchoolCodeAndName(school, user.getClassName().trim()).orElse(null);
+        if (clazz == null) {
+            clazz = schoolClassRepository.findBySchoolCodeAndTeacherUsernameAndActiveTrue(school, user.getUsername()).orElse(null);
+            if (clazz != null && (user.getClassName() == null || user.getClassName().isBlank())) {
+                user.setClassName(clazz.getName());
+                userRepository.save(user);
+                session.setAttribute("loggedInUser", user);
+            }
+        }
+        model.addAttribute("teacherClass", clazz);
+        model.addAttribute("students", clazz == null ? java.util.List.of() : userRepository.findBySchoolCodeAndClassNameAndRoleOrderByFirstNameAsc(school, clazz.getName(), "STUDENT"));
+        model.addAttribute("todayAttendance", clazz == null ? 0 : attendanceRepository.findBySchoolCodeAndClassNameAndAttendanceDateOrderByUsernameAsc(school, clazz.getName(), LocalDate.now()).size());
         return "teacher_dashboard";
     }
 

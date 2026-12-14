@@ -2,7 +2,10 @@ package com.amatuer3.demo.controller;
 
 import com.amatuer3.demo.model.Attendance;
 import com.amatuer3.demo.model.User;
+import com.amatuer3.demo.model.SchoolClass;
 import com.amatuer3.demo.Repository.AttendanceRepository;
+import com.amatuer3.demo.Repository.UserRepository;
+import com.amatuer3.demo.Repository.SchoolClassRepository;
 import jakarta.servlet.http.HttpSession;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -16,12 +19,20 @@ import java.io.InputStream;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
 
 @Controller
 public class AttendanceController {
 
     @Autowired
     private AttendanceRepository attendanceRepository;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private SchoolClassRepository schoolClassRepository;
 
     /**
      * 1. OPEN ADMIN ATTENDANCE PAGE
@@ -38,7 +49,8 @@ public class AttendanceController {
 
         LocalDate today = LocalDate.now();
         List<Attendance> todaysLogs = attendanceRepository.findAll().stream()
-                .filter(a -> a.getAttendanceDate() != null && a.getAttendanceDate().equals(today))
+                .filter(a -> school(user).equals(school(a.getSchoolCode()))
+                        && a.getAttendanceDate() != null && a.getAttendanceDate().equals(today))
                 .toList();
 
         model.addAttribute("currentUser", user); // Muhimu kwa Navbar
@@ -51,7 +63,9 @@ public class AttendanceController {
      * 2. UPLOAD EXCEL LOGIC (ADMIN ONLY)
      */
     @PostMapping("/admin/upload_attendance")
-    public String uploadAttendance(@RequestParam("file") MultipartFile file) {
+    public String uploadAttendance(@RequestParam("file") MultipartFile file, HttpSession session) {
+        User admin = admin(session);
+        if (admin == null) return "redirect:/";
         if (file.isEmpty()) {
             return "redirect:/admin/attendance_dashboard?error=no_file";
         }
@@ -68,8 +82,12 @@ public class AttendanceController {
 
                 if (row.getCell(0) == null || row.getCell(0).getCellType() == CellType.BLANK) continue;
 
-                String regId = row.getCell(0).getStringCellValue().trim();
-                String status = row.getCell(1).getStringCellValue().trim();
+                DataFormatter formatter = new DataFormatter();
+                String regId = formatter.formatCellValue(row.getCell(0)).trim();
+                String status = formatter.formatCellValue(row.getCell(1)).trim().toUpperCase();
+                User student = userRepository.findByUsername(regId).orElse(null);
+                if (student == null || !"STUDENT".equalsIgnoreCase(student.getRole()) || !school(admin).equals(school(student))
+                        || !("PRESENT".equals(status) || "ABSENT".equals(status) || "PERMISSION".equals(status))) continue;
 
                 List<Attendance> existing = attendanceRepository.findByUsernameAndAttendanceDate(regId, today);
                 
@@ -77,7 +95,8 @@ public class AttendanceController {
                     Attendance att = new Attendance();
                     att.setUsername(regId);
                     att.setAttendanceDate(today);
-                    att.setStatus(status.toUpperCase());
+                    att.setStatus(status); att.setSchoolCode(school(admin)); att.setClassName(student.getClassName());
+                    att.setRecordedBy(admin.getUsername());
                     list.add(att);
                 }
             }
@@ -109,7 +128,7 @@ public class AttendanceController {
         }
 
         // 3. Vuta data za huyu mwanafunzi pekee kwa kutumia username yake
-        List<Attendance> myAtt = attendanceRepository.findByUsername(user.getUsername());
+        List<Attendance> myAtt = attendanceRepository.findBySchoolCodeAndUsernameOrderByAttendanceDateDesc(school(user), user.getUsername());
         
         // 4. Piga mahesabu ya asilimia na Trend (Hii ni sehemu ya ripoti yako)
         long presentCount = myAtt.stream().filter(a -> "PRESENT".equalsIgnoreCase(a.getStatus())).count();
@@ -125,5 +144,55 @@ public class AttendanceController {
         model.addAttribute("percent", String.format("%.1f", percentage));
 
         return "Student_attendance"; 
+    }
+
+    @GetMapping("/teacher/attendance")
+    public String teacherAttendance(HttpSession session, Model model) {
+        User teacher = teacher(session);
+        if (teacher == null) return "redirect:/";
+        String school = school(teacher);
+        SchoolClass clazz = assignedClass(teacher, school);
+        List<User> students = clazz == null ? List.of() : userRepository.findBySchoolCodeAndClassNameAndRoleOrderByFirstNameAsc(school, clazz.getName(), "STUDENT");
+        Map<String, String> statuses = new HashMap<>();
+        if (clazz != null) attendanceRepository.findBySchoolCodeAndClassNameAndAttendanceDateOrderByUsernameAsc(school, clazz.getName(), LocalDate.now()).forEach(a -> statuses.put(a.getUsername(), a.getStatus()));
+        model.addAttribute("currentUser", teacher); model.addAttribute("teacherClass", clazz); model.addAttribute("students", students);
+        model.addAttribute("statusByUsername", statuses); model.addAttribute("today", LocalDate.now());
+        return "teacher_attendance";
+    }
+
+    @PostMapping("/teacher/attendance")
+    public String saveTeacherAttendance(@RequestParam Map<String, String> params, HttpSession session) {
+        User teacher = teacher(session);
+        if (teacher == null) return "redirect:/";
+        String school = school(teacher);
+        SchoolClass clazz = assignedClass(teacher, school);
+        if (clazz == null) return "redirect:/teacher/attendance?error=no_class";
+        LocalDate date = LocalDate.now();
+        List<User> students = userRepository.findBySchoolCodeAndClassNameAndRoleOrderByFirstNameAsc(school, clazz.getName(), "STUDENT");
+        List<Attendance> records = attendanceRepository.findBySchoolCodeAndClassNameAndAttendanceDateOrderByUsernameAsc(school, clazz.getName(), date);
+        Map<String, Attendance> existing = new HashMap<>(); records.forEach(a -> existing.put(a.getUsername(), a));
+        List<Attendance> toSave = new ArrayList<>();
+        for (User student : students) {
+            String status = params.get("status_" + student.getUsername());
+            if (!("PRESENT".equals(status) || "ABSENT".equals(status) || "PERMISSION".equals(status))) continue;
+            Attendance attendance = existing.getOrDefault(student.getUsername(), new Attendance());
+            attendance.setUsername(student.getUsername()); attendance.setClassName(clazz.getName()); attendance.setSchoolCode(school);
+            attendance.setAttendanceDate(date); attendance.setStatus(status); attendance.setRecordedBy(teacher.getUsername());
+            toSave.add(attendance);
+        }
+        if (!toSave.isEmpty()) attendanceRepository.saveAll(toSave);
+        return "redirect:/teacher/attendance?saved=today";
+    }
+
+    private User admin(HttpSession session) { User user = (User) session.getAttribute("loggedInUser"); return user != null && "ADMIN".equalsIgnoreCase(user.getRole()) ? user : null; }
+    private User teacher(HttpSession session) { User user = (User) session.getAttribute("loggedInUser"); return user != null && "TEACHER".equalsIgnoreCase(user.getRole()) ? user : null; }
+    private String school(User user) { return user.getSchoolCode() == null || user.getSchoolCode().isBlank() ? "DEFAULT" : user.getSchoolCode(); }
+    private String school(String code) { return code == null || code.isBlank() ? "DEFAULT" : code; }
+    private SchoolClass assignedClass(User teacher, String school) {
+        if (teacher.getClassName() != null && !teacher.getClassName().isBlank()) {
+            SchoolClass direct = schoolClassRepository.findBySchoolCodeAndName(school, teacher.getClassName().trim()).orElse(null);
+            if (direct != null) return direct;
+        }
+        return schoolClassRepository.findBySchoolCodeAndTeacherUsernameAndActiveTrue(school, teacher.getUsername()).orElse(null);
     }
 }

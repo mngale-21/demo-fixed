@@ -11,4 +11,6 @@ public interface AttendanceRepository extends JpaRepository<Attendance, Long> {
     
     // Inasaidia kuona kama mwanafunzi tayari ameshawekewa mahudhurio ya leo (Kuzuia Double Entry)
     List<Attendance> findByUsernameAndAttendanceDate(String username, java.time.LocalDate date);
+    List<Attendance> findBySchoolCodeAndClassNameAndAttendanceDateOrderByUsernameAsc(String schoolCode, String className, java.time.LocalDate date);
+    List<Attendance> findBySchoolCodeAndUsernameOrderByAttendanceDateDesc(String schoolCode, String username);
 }

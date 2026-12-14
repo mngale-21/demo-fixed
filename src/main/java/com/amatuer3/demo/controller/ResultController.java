@@ -1,8 +1,14 @@
 package com.amatuer3.demo.controller;
 
 import com.amatuer3.demo.model.Result;
+import com.amatuer3.demo.model.SchoolClass;
+import com.amatuer3.demo.model.Subject;
 import com.amatuer3.demo.model.User;
 import com.amatuer3.demo.Repository.ResultRepository;
+import com.amatuer3.demo.Repository.SchoolClassRepository;
+import com.amatuer3.demo.Repository.SubjectRepository;
+import com.amatuer3.demo.Repository.UserRepository;
+import com.amatuer3.demo.Repository.ClassSubjectRepository;
 import jakarta.servlet.http.HttpSession;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -22,6 +28,14 @@ public class ResultController {
 
     @Autowired
     private ResultRepository resultRepository;
+    @Autowired
+    private UserRepository userRepository;
+    @Autowired
+    private SchoolClassRepository schoolClassRepository;
+    @Autowired
+    private SubjectRepository subjectRepository;
+    @Autowired
+    private ClassSubjectRepository classSubjectRepository;
 
     // ==========================================
     // 1. STUDENT: VIEW RESULTS
@@ -64,12 +78,23 @@ public class ResultController {
     // 2. ADMIN: SHOW UPLOAD PAGE (GET)
     // ==========================================
     @GetMapping("/admin/upload_results")
-public String showUploadPage(HttpSession session) {
+public String showUploadPage(HttpSession session, Model model) {
     User user = (User) session.getAttribute("loggedInUser");
     if (user == null || !("ADMIN".equalsIgnoreCase(user.getRole()) || "TEACHER".equalsIgnoreCase(user.getRole()))) {
         return "redirect:/";
     }
-    // BADILISHA HAPA: Ilandane na jina la file lako halisi
+    String school = school(user);
+    List<SchoolClass> classes;
+    if ("TEACHER".equalsIgnoreCase(user.getRole())) {
+        SchoolClass assigned = assignedClass(user, school);
+        classes = assigned == null ? List.of() : List.of(assigned);
+        model.addAttribute("subjects", assignedSubjects(assigned, school));
+    } else {
+        classes = schoolClassRepository.findBySchoolCodeAndActiveTrueOrderByNameAsc(school);
+        model.addAttribute("subjects", subjectRepository.findBySchoolCodeAndActiveTrueOrderByNameAsc(school));
+    }
+    model.addAttribute("classes", classes);
+    model.addAttribute("currentUser", user);
     return "upload_results"; 
 }
 
@@ -88,24 +113,54 @@ public String showUploadPage(HttpSession session) {
         }
         if (file.isEmpty()) return "redirect:/admin/upload_results?error";
 
+        String school = school(uploader);
+        SchoolClass assignedClass = "TEACHER".equalsIgnoreCase(uploader.getRole()) ? assignedClass(uploader, school) : null;
+        if ("TEACHER".equalsIgnoreCase(uploader.getRole()) && assignedClass == null) {
+            return "redirect:/admin/upload_results?error=no_class";
+        }
+        String selectedClass = className == null ? "" : className.trim();
+        if (assignedClass != null) selectedClass = assignedClass.getName();
+        if (selectedClass.isBlank() && "ADMIN".equalsIgnoreCase(uploader.getRole())) {
+            return "redirect:/admin/upload_results?error=no_class";
+        }
+        if (!selectedClass.isBlank() && schoolClassRepository.findBySchoolCodeAndName(school, selectedClass).isEmpty()) {
+            return "redirect:/admin/upload_results?error=invalid_class";
+        }
+
         try (InputStream is = file.getInputStream(); Workbook workbook = new XSSFWorkbook(is)) {
             Sheet sheet = workbook.getSheetAt(0);
             List<Result> resultsList = new ArrayList<>();
+            DataFormatter formatter = new DataFormatter();
             
             for (Row row : sheet) {
                 if (row.getRowNum() == 0) continue; // Skip header row
                 
                 try {
                     Result r = new Result();
-                    // Column 0: Username | Column 1: Subject | Column 2: Marks
-                    r.setUsername(row.getCell(0).getStringCellValue().trim());
-                    r.setCourseName(row.getCell(1).getStringCellValue().trim());
-                    r.setMarks((int) row.getCell(2).getNumericCellValue());
-                    r.setExamType(examType);
-                    r.setSubjectCode(subjectCode == null ? "" : subjectCode.trim().toUpperCase());
-                    r.setClassName(className == null ? "" : className.trim());
+                    // Column 0: Username | Column 1: Subject code/name | Column 2: Marks
+                    String username = formatter.formatCellValue(row.getCell(0)).trim();
+                    String subjectCell = formatter.formatCellValue(row.getCell(1)).trim();
+                    String marksCell = formatter.formatCellValue(row.getCell(2)).trim();
+                    User student = userRepository.findByUsername(username).orElse(null);
+                    if (student == null || !"STUDENT".equalsIgnoreCase(student.getRole()) || !school.equals(school(student))) continue;
+                    String studentClass = student.getClassName() == null ? "" : student.getClassName().trim();
+                    if (selectedClass.isBlank() || studentClass.equalsIgnoreCase(selectedClass)) {
+                        r.setClassName(studentClass);
+                    } else {
+                        continue;
+                    }
+                    int marks = Integer.parseInt(marksCell.replace(",", "").split("\\.")[0]);
+                    if (marks < 0 || marks > 100) continue;
+                    String cleanSubjectCode = subjectCode == null ? "" : subjectCode.trim().toUpperCase();
+                    Subject subject = cleanSubjectCode.isBlank() ? subjectRepository.findBySchoolCodeAndCode(school, subjectCell.toUpperCase()).orElse(null)
+                            : subjectRepository.findBySchoolCodeAndCode(school, cleanSubjectCode).orElse(null);
+                    r.setUsername(username);
+                    r.setCourseName(subject == null ? subjectCell : subject.getName());
+                    r.setMarks(marks);
+                    r.setExamType(examType.trim().toUpperCase());
+                    r.setSubjectCode(subject == null ? cleanSubjectCode : subject.getCode());
                     r.setTeacherUsername(uploader.getUsername());
-                    r.setSchoolCode(uploader.getSchoolCode() == null ? "DEFAULT" : uploader.getSchoolCode());
+                    r.setSchoolCode(school);
                     
                     calculateAndSetGrade(r);
                     resultsList.add(r);
@@ -115,12 +170,31 @@ public String showUploadPage(HttpSession session) {
                 }
             }
             resultRepository.saveAll(resultsList);
-            return "redirect:/admin_dashboard?success";
+            return "redirect:/" + ("TEACHER".equalsIgnoreCase(uploader.getRole()) ? "teacher_dashboard" : "admin_dashboard") + "?success=results";
             
         } catch (Exception e) { 
             e.printStackTrace();
             return "redirect:/admin/upload_results?error_processing"; 
         }
+    }
+
+    private String school(User user) { return user.getSchoolCode() == null || user.getSchoolCode().isBlank() ? "DEFAULT" : user.getSchoolCode(); }
+
+    private SchoolClass assignedClass(User teacher, String school) {
+        if (teacher.getClassName() != null && !teacher.getClassName().isBlank()) {
+            SchoolClass direct = schoolClassRepository.findBySchoolCodeAndName(school, teacher.getClassName().trim()).orElse(null);
+            if (direct != null) return direct;
+        }
+        return schoolClassRepository.findBySchoolCodeAndTeacherUsernameAndActiveTrue(school, teacher.getUsername()).orElse(null);
+    }
+
+    private List<Subject> assignedSubjects(SchoolClass clazz, String school) {
+        if (clazz == null) return List.of();
+        List<String> codes = classSubjectRepository.findBySchoolCodeAndClassNameAndActiveTrueOrderBySubjectCodeAsc(school, clazz.getName())
+                .stream().map(link -> link.getSubjectCode()).toList();
+        if (codes.isEmpty()) return subjectRepository.findBySchoolCodeAndActiveTrueOrderByNameAsc(school);
+        return codes.stream().map(code -> subjectRepository.findBySchoolCodeAndCode(school, code).orElse(null))
+                .filter(java.util.Objects::nonNull).toList();
     }
 
     // ==========================================

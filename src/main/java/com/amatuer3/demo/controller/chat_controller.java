@@ -54,6 +54,14 @@ public class chat_controller {
                     " active subjects and " + schoolClassRepository.findBySchoolCodeAndActiveTrueOrderByNameAsc(school).size() + " active classes. " +
                     "Never invent student records and never ask for passwords or API keys. " +
                     "Keep answers concise and practical.";
+        } else if ("TEACHER".equals(role)) {
+            String school = user.getSchoolCode() == null ? "DEFAULT" : user.getSchoolCode();
+            String assignedClass = user.getClassName() == null || user.getClassName().isBlank() ? "haijapangiwa bado" : user.getClassName();
+            systemPrompt = "You are a practical teaching assistant inside a Tanzanian secondary-school system, " +
+                    "helping teacher " + user.getFirstName() + " who is assigned to class " + assignedClass + ". " +
+                    "Explain attendance, class rosters, subject assignments and results entry. " +
+                    "Never reveal credentials or private records and never claim to have saved data unless the system confirms it. " +
+                    "Keep answers concise, clear and usable in Swahili or English.";
         } else {
             systemPrompt = "You are a friendly study-support AI assistant inside a school system, " +
                     "helping a STUDENT named " + user.getFirstName() + ". " +

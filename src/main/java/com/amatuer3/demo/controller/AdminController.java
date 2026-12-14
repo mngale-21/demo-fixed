@@ -3,9 +3,11 @@ package com.amatuer3.demo.controller;
 import com.amatuer3.demo.model.User;
 import com.amatuer3.demo.model.Subject;
 import com.amatuer3.demo.model.SchoolClass;
+import com.amatuer3.demo.model.ClassSubject;
 import com.amatuer3.demo.Repository.UserRepository;
 import com.amatuer3.demo.Repository.SubjectRepository;
 import com.amatuer3.demo.Repository.SchoolClassRepository;
+import com.amatuer3.demo.Repository.ClassSubjectRepository;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.ui.Model;
 import org.apache.poi.ss.usermodel.*;
@@ -36,6 +38,9 @@ public class AdminController {
     private SchoolClassRepository schoolClassRepository;
 
     @Autowired
+    private ClassSubjectRepository classSubjectRepository;
+
+    @Autowired
     private PasswordEncoder passwordEncoder;
 
     @GetMapping("/admin/subjects")
@@ -45,6 +50,8 @@ public class AdminController {
         String school = school(admin);
         model.addAttribute("subjects", subjectRepository.findBySchoolCodeAndActiveTrueOrderByNameAsc(school));
         model.addAttribute("classes", schoolClassRepository.findBySchoolCodeAndActiveTrueOrderByNameAsc(school));
+        model.addAttribute("teachers", userRepository.findBySchoolCodeAndRoleOrderByFirstNameAsc(school, "TEACHER"));
+        model.addAttribute("classSubjects", classSubjectRepository.findBySchoolCodeAndActiveTrueOrderByClassNameAscSubjectCodeAsc(school));
         model.addAttribute("currentUser", admin);
         return "subjects";
     }
@@ -65,15 +72,48 @@ public class AdminController {
 
     @PostMapping("/admin/classes")
     public String createClass(@RequestParam String name, @RequestParam(required = false, defaultValue = "") String level,
+                              @RequestParam(required = false, defaultValue = "") String stream,
+                              @RequestParam(required = false, defaultValue = "") String combination,
+                              @RequestParam(required = false, defaultValue = "") String teacherUsername,
+                              @RequestParam(required = false, defaultValue = "") String academicYear,
                               HttpSession session) {
         User admin = admin(session);
         if (admin == null) return "redirect:/";
         String school = school(admin);
         if (!name.isBlank() && schoolClassRepository.findBySchoolCodeAndName(school, name.trim()).isEmpty()) {
-            SchoolClass clazz = new SchoolClass(); clazz.setName(name.trim()); clazz.setLevel(level.trim()); clazz.setSchoolCode(school);
+            SchoolClass clazz = new SchoolClass();
+            clazz.setName(name.trim()); clazz.setLevel(level.trim()); clazz.setStream(stream.trim().toUpperCase());
+            clazz.setCombination(combination.trim()); clazz.setAcademicYear(academicYear.trim());
+            clazz.setSchoolCode(school);
+            if (!teacherUsername.isBlank()) {
+                User teacher = userRepository.findByUsername(teacherUsername.trim()).orElse(null);
+                if (teacher != null && "TEACHER".equalsIgnoreCase(teacher.getRole()) && school.equals(school(teacher))) {
+                    clazz.setTeacherUsername(teacher.getUsername());
+                    teacher.setClassName(clazz.getName());
+                    userRepository.save(teacher);
+                }
+            }
             schoolClassRepository.save(clazz);
         }
         return "redirect:/admin/subjects";
+    }
+
+    @PostMapping("/admin/class-subjects")
+    public String assignSubjectToClass(@RequestParam String className, @RequestParam String subjectCode,
+                                       HttpSession session) {
+        User admin = admin(session);
+        if (admin == null) return "redirect:/";
+        String school = school(admin);
+        String cleanClass = className.trim();
+        String cleanSubject = subjectCode.trim().toUpperCase();
+        if (schoolClassRepository.findBySchoolCodeAndName(school, cleanClass).isPresent()
+                && subjectRepository.findBySchoolCodeAndCode(school, cleanSubject).isPresent()
+                && classSubjectRepository.findBySchoolCodeAndClassNameAndSubjectCode(school, cleanClass, cleanSubject).isEmpty()) {
+            ClassSubject link = new ClassSubject();
+            link.setSchoolCode(school); link.setClassName(cleanClass); link.setSubjectCode(cleanSubject);
+            classSubjectRepository.save(link);
+        }
+        return "redirect:/admin/subjects?success=class_subject";
     }
 
     @PostMapping("/admin/teachers")
@@ -81,6 +121,7 @@ public class AdminController {
                                 @RequestParam(required = false, defaultValue = "") String middleName,
                                 @RequestParam(required = false, defaultValue = "") String lastName,
                                 @RequestParam String email, @RequestParam String password,
+                                @RequestParam(required = false, defaultValue = "") String className,
                                 HttpSession session) {
         User admin = admin(session);
         if (admin == null) return "redirect:/";
@@ -93,15 +134,50 @@ public class AdminController {
         teacher.setMiddleName(middleName.trim()); teacher.setLastName(lastName.trim());
         teacher.setEmail(email.trim().toLowerCase()); teacher.setPassword(passwordEncoder.encode(password));
         teacher.setRole("TEACHER"); teacher.setSchoolCode(school(admin));
+        String assignedClassName = className.trim();
+        if (!assignedClassName.isBlank() && schoolClassRepository.findBySchoolCodeAndName(school(admin), assignedClassName).isPresent()) {
+            teacher.setClassName(assignedClassName);
+        }
         userRepository.save(teacher);
+        if (!assignedClassName.isBlank()) {
+            schoolClassRepository.findBySchoolCodeAndName(school(admin), assignedClassName).ifPresent(clazz -> {
+                clazz.setTeacherUsername(teacher.getUsername());
+                schoolClassRepository.save(clazz);
+            });
+        }
         return "redirect:/admin/subjects?success=teacher";
     }
 
     // 1. NJIA YA KUFUNGUA UKURASA WA UPLOAD
     @GetMapping("/admin/upload_page")
-    public String showNewStudentPage(HttpSession session) {
-        if (admin(session) == null) return "redirect:/";
+    public String showNewStudentPage(HttpSession session, Model model) {
+        User admin = admin(session);
+        if (admin == null) return "redirect:/";
+        model.addAttribute("classes", schoolClassRepository.findBySchoolCodeAndActiveTrueOrderByNameAsc(school(admin)));
+        model.addAttribute("currentUser", admin);
         return "new"; // Inatafuta templates/new.html
+    }
+
+    @PostMapping("/admin/students")
+    public String createStudent(@RequestParam String username, @RequestParam String firstName,
+                                @RequestParam String middleName, @RequestParam(required = false, defaultValue = "") String lastName,
+                                @RequestParam(required = false, defaultValue = "") String className,
+                                @RequestParam(required = false, defaultValue = "") String email,
+                                HttpSession session) {
+        User admin = admin(session);
+        if (admin == null) return "redirect:/";
+        String school = school(admin);
+        String cleanUsername = username.trim();
+        if (cleanUsername.isBlank() || firstName.isBlank() || middleName.isBlank() || userRepository.findByUsername(cleanUsername).isPresent()) {
+            return "redirect:/admin/upload_page?error=student";
+        }
+        User student = new User();
+        student.setUsername(cleanUsername); student.setFirstName(firstName.trim()); student.setMiddleName(middleName.trim());
+        student.setLastName(lastName.trim()); student.setPassword(middleName.trim()); student.setRole("STUDENT"); student.setSchoolCode(school);
+        if (!email.isBlank() && userRepository.findByEmail(email.trim().toLowerCase()).isEmpty()) student.setEmail(email.trim().toLowerCase());
+        if (!className.isBlank() && schoolClassRepository.findBySchoolCodeAndName(school, className.trim()).isPresent()) student.setClassName(className.trim());
+        userRepository.save(student);
+        return "redirect:/admin/upload_page?success=student";
     }
 
     // 2. NJIA YA KU-PROCESS EXCEL NA KUSAVE WANAFUNZI
@@ -124,10 +200,11 @@ public class AdminController {
                     // SAFETY: Ruka kama cell ya RegNo (0) au MiddleName (2) ni tupu kabisa
                     if (row.getCell(0) == null || row.getCell(2) == null) continue;
 
-                    String regNo = row.getCell(0).getStringCellValue().trim();
-                    String fName = (row.getCell(1) != null) ? row.getCell(1).getStringCellValue().trim() : "";
-                    String mName = row.getCell(2).getStringCellValue().trim(); 
-                    String sName = (row.getCell(3) != null) ? row.getCell(3).getStringCellValue().trim() : "";
+                    String regNo = cellString(row.getCell(0));
+                    String fName = cellString(row.getCell(1));
+                    String mName = cellString(row.getCell(2));
+                    String sName = cellString(row.getCell(3));
+                    String className = cellString(row.getCell(4));
 
                     // Muhimu: Kama jina la kati ni tupu, MySQL itakataa password (NOT NULL)
                     if (regNo.isEmpty() || mName.isEmpty()) continue;
@@ -148,7 +225,12 @@ public class AdminController {
                         
                         user.setRole("STUDENT");
                         user.setSchoolCode(school((User) session.getAttribute("loggedInUser")));
+                        setClassIfValid(user, className, school(user));
                         userList.add(user);
+                    } else if (!className.isBlank() && school((User) session.getAttribute("loggedInUser")).equals(school(existingUser.get()))) {
+                        User existing = existingUser.get();
+                        setClassIfValid(existing, className, school(existing));
+                        userList.add(existing);
                     }
                 } catch (Exception e) {
                     // Kama row moja ina shida (mfano format mbaya), ruka uende inayofuata
@@ -175,4 +257,16 @@ public class AdminController {
         return user != null && "ADMIN".equalsIgnoreCase(user.getRole()) ? user : null;
     }
     private String school(User user) { return user.getSchoolCode() == null || user.getSchoolCode().isBlank() ? "DEFAULT" : user.getSchoolCode(); }
+
+    private void setClassIfValid(User user, String className, String school) {
+        if (className != null && !className.isBlank() && schoolClassRepository.findBySchoolCodeAndName(school, className.trim()).isPresent()) {
+            user.setClassName(className.trim());
+        }
+    }
+
+    private String cellString(Cell cell) {
+        if (cell == null || cell.getCellType() == CellType.BLANK) return "";
+        DataFormatter formatter = new DataFormatter();
+        return formatter.formatCellValue(cell).trim();
+    }
 }

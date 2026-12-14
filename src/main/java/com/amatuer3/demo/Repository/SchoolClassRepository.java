@@ -8,4 +8,5 @@ import java.util.Optional;
 public interface SchoolClassRepository extends JpaRepository<SchoolClass, Long> {
     List<SchoolClass> findBySchoolCodeAndActiveTrueOrderByNameAsc(String schoolCode);
     Optional<SchoolClass> findBySchoolCodeAndName(String schoolCode, String name);
+    Optional<SchoolClass> findBySchoolCodeAndTeacherUsernameAndActiveTrue(String schoolCode, String teacherUsername);
 }

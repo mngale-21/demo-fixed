@@ -118,6 +118,9 @@ body.app-body input:focus, body.app-body select:focus, body.app-body textarea:fo
 .app-alert { padding: 13px 15px; border-radius: 13px; margin: 14px 0; border: 1px solid transparent; }
 .app-alert.error { color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, var(--surface)); border-color: color-mix(in srgb, var(--danger) 28%, var(--border)); }
 .app-alert.success { color: var(--success); background: color-mix(in srgb, var(--success) 10%, var(--surface)); border-color: color-mix(in srgb, var(--success) 26%, var(--border)); }
+.app-alert.info { color: var(--primary); background: color-mix(in srgb, var(--cyan) 10%, var(--surface)); border-color: color-mix(in srgb, var(--cyan) 28%, var(--border)); }
+.app-list-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:11px 0; border-bottom:1px solid var(--border); }
+.app-list-row small { display:block; margin-top:3px; }
 .app-table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 16px; }
 .app-table { width: 100%; border-collapse: collapse; min-width: 560px; }
 .app-table th, .app-table td { padding: 13px 15px; text-align: left; border-bottom: 1px solid var(--border); }
