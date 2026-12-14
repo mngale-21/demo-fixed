@@ -19,9 +19,7 @@ public class SecurityConfig {
         // still validate the logged-in role before writing data.
         http.csrf(csrf -> csrf.disable())
             .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
-            .headers(headers -> headers
-                .frameOptions(frame -> frame.deny())
-                .contentTypeOptions(org.springframework.security.config.annotation.web.configurers.HeadersConfigurer.ContentTypeOptionsConfig::disable))
+            .headers(headers -> headers.frameOptions(frame -> frame.deny()))
             .formLogin(form -> form.disable());
 
         return http.build();
