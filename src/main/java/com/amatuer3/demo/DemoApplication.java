@@ -22,17 +22,29 @@ public class DemoApplication {
     CommandLineRunner bootstrapAdmin(UserRepository users, PasswordEncoder encoder,
                                      @Value("${INITIAL_ADMIN_USERNAME:}") String username,
                                      @Value("${INITIAL_ADMIN_PASSWORD:}") String password,
-                                     @Value("${INITIAL_ADMIN_EMAIL:}") String email) {
+                                     @Value("${INITIAL_ADMIN_EMAIL:}") String email,
+                                     @Value("${INITIAL_STUDENT_USERNAME:}") String studentUsername,
+                                     @Value("${INITIAL_STUDENT_PASSWORD:}") String studentPassword) {
         return args -> {
-            if (username == null || username.isBlank() || password == null || password.length() < 8
-                    || users.findByUsername(username.trim()).isPresent()) return;
-            User admin = new User();
-            admin.setUsername(username.trim()); admin.setFirstName("System");
-            admin.setMiddleName("Administrator"); admin.setLastName("Account");
-            admin.setRole("ADMIN"); admin.setSchoolCode("DEFAULT");
-            admin.setEmail(email == null || email.isBlank() ? null : email.trim().toLowerCase());
-            admin.setPassword(encoder.encode(password));
-            users.save(admin);
+            if (username != null && !username.isBlank() && password != null && password.length() >= 8
+                    && users.findByUsername(username.trim()).isEmpty()) {
+                User admin = new User();
+                admin.setUsername(username.trim()); admin.setFirstName("System");
+                admin.setMiddleName("Administrator"); admin.setLastName("Account");
+                admin.setRole("ADMIN"); admin.setSchoolCode("DEFAULT");
+                admin.setEmail(email == null || email.isBlank() ? null : email.trim().toLowerCase());
+                admin.setPassword(encoder.encode(password));
+                users.save(admin);
+            }
+            if (studentUsername != null && !studentUsername.isBlank() && studentPassword != null
+                    && studentPassword.length() >= 8 && users.findByUsername(studentUsername.trim()).isEmpty()) {
+                User student = new User();
+                student.setUsername(studentUsername.trim()); student.setFirstName("Demo");
+                student.setMiddleName("Student"); student.setLastName("Account");
+                student.setRole("STUDENT"); student.setSchoolCode("DEFAULT");
+                student.setPassword(encoder.encode(studentPassword));
+                users.save(student);
+            }
         };
     }
 

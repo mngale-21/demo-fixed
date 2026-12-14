@@ -27,3 +27,7 @@ services:
         sync: false
       - key: INITIAL_ADMIN_EMAIL
         sync: false
+      - key: INITIAL_STUDENT_USERNAME
+        sync: false
+      - key: INITIAL_STUDENT_PASSWORD
+        sync: false
