@@ -19,8 +19,17 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.DataFormatter;
+import org.apache.poi.ss.usermodel.DateUtil;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 
+import java.io.InputStream;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -201,6 +210,65 @@ public class AttendanceController {
         }
         if (!toSave.isEmpty()) attendanceRepository.saveAll(toSave);
         return "redirect:/teacher/attendance?saved=today";
+    }
+
+    /** Bulk attendance upload for the assigned class teacher only. */
+    @PostMapping("/teacher/upload_attendance")
+    public String uploadTeacherAttendance(@RequestParam("file") MultipartFile file, HttpSession session) {
+        User teacher = teacher(session);
+        if (teacher == null) return "redirect:/";
+        if (file == null || file.isEmpty()) return "redirect:/teacher/attendance?error=no_file";
+
+        String school = school(teacher);
+        SchoolClass clazz = assignedClass(teacher, school);
+        if (clazz == null) return "redirect:/teacher/attendance?error=no_class";
+
+        try (InputStream input = file.getInputStream(); Workbook workbook = new XSSFWorkbook(input)) {
+            Sheet sheet = workbook.getSheetAt(0);
+            DataFormatter formatter = new DataFormatter();
+            List<Attendance> toSave = new ArrayList<>();
+            for (Row row : sheet) {
+                if (row.getRowNum() == 0) continue;
+                String username = cellText(row.getCell(0), formatter);
+                if (username.isBlank()) continue;
+                LocalDate date = cellDate(row.getCell(1), formatter);
+                if (date == null) date = LocalDate.now();
+                String status = cellText(row.getCell(2), formatter).toUpperCase();
+                if (!("PRESENT".equals(status) || "ABSENT".equals(status) || "PERMISSION".equals(status))) continue;
+
+                User student = userRepository.findByUsername(username).orElse(null);
+                if (student == null || !"STUDENT".equalsIgnoreCase(student.getRole())
+                        || !school.equals(school(student)) || !clazz.getName().equalsIgnoreCase(student.getClassName())) continue;
+
+                Attendance attendance = attendanceRepository.findByUsernameAndAttendanceDate(username, date)
+                        .stream().findFirst().orElseGet(Attendance::new);
+                attendance.setUsername(username);
+                attendance.setClassName(clazz.getName());
+                attendance.setSchoolCode(school);
+                attendance.setAttendanceDate(date);
+                attendance.setStatus(status);
+                attendance.setRecordedBy(teacher.getUsername());
+                toSave.add(attendance);
+            }
+            if (!toSave.isEmpty()) attendanceRepository.saveAll(toSave);
+            return "redirect:/teacher/attendance?saved=upload";
+        } catch (Exception e) {
+            return "redirect:/teacher/attendance?error=upload_failed";
+        }
+    }
+
+    private String cellText(Cell cell, DataFormatter formatter) {
+        return cell == null ? "" : formatter.formatCellValue(cell).trim();
+    }
+
+    private LocalDate cellDate(Cell cell, DataFormatter formatter) {
+        if (cell == null) return null;
+        try {
+            if (DateUtil.isCellDateFormatted(cell)) return cell.getLocalDateTimeCellValue().toLocalDate();
+        } catch (Exception ignored) { }
+        String value = formatter.formatCellValue(cell).trim();
+        if (value.isBlank()) return null;
+        try { return LocalDate.parse(value); } catch (Exception ignored) { return null; }
     }
 
     @GetMapping("/admin/attendance/report.pdf")
