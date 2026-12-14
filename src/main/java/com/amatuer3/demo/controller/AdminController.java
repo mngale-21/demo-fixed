@@ -8,6 +8,7 @@ import com.amatuer3.demo.Repository.UserRepository;
 import com.amatuer3.demo.Repository.SubjectRepository;
 import com.amatuer3.demo.Repository.SchoolClassRepository;
 import com.amatuer3.demo.Repository.ClassSubjectRepository;
+import com.amatuer3.demo.service.CurriculumCatalog;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.ui.Model;
 import org.apache.poi.ss.usermodel.*;
@@ -48,8 +49,11 @@ public class AdminController {
         User admin = admin(session);
         if (admin == null) return "redirect:/";
         String school = school(admin);
+        ensureCurriculumCatalog(school);
         model.addAttribute("subjects", subjectRepository.findBySchoolCodeAndActiveTrueOrderByNameAsc(school));
-        model.addAttribute("classes", schoolClassRepository.findBySchoolCodeAndActiveTrueOrderByNameAsc(school));
+        List<SchoolClass> classes = schoolClassRepository.findBySchoolCodeAndActiveTrueOrderByNameAsc(school);
+        classes.forEach(clazz -> assignCoreSubjects(school, clazz.getName()));
+        model.addAttribute("classes", classes);
         model.addAttribute("teachers", userRepository.findBySchoolCodeAndRoleOrderByFirstNameAsc(school, "TEACHER"));
         model.addAttribute("classSubjects", classSubjectRepository.findBySchoolCodeAndActiveTrueOrderByClassNameAscSubjectCodeAsc(school));
         model.addAttribute("currentUser", admin);
@@ -80,6 +84,7 @@ public class AdminController {
         User admin = admin(session);
         if (admin == null) return "redirect:/";
         String school = school(admin);
+        ensureCurriculumCatalog(school);
         if (!name.isBlank() && schoolClassRepository.findBySchoolCodeAndName(school, name.trim()).isEmpty()) {
             SchoolClass clazz = new SchoolClass();
             clazz.setName(name.trim()); clazz.setLevel(level.trim()); clazz.setStream(stream.trim().toUpperCase());
@@ -94,6 +99,7 @@ public class AdminController {
                 }
             }
             schoolClassRepository.save(clazz);
+            assignCoreSubjects(school, clazz.getName());
         }
         return "redirect:/admin/subjects";
     }
@@ -289,6 +295,25 @@ public class AdminController {
     }
     private String school(User user) { return user.getSchoolCode() == null || user.getSchoolCode().isBlank() ? "DEFAULT" : user.getSchoolCode(); }
     private String school(String code) { return code == null || code.isBlank() ? "DEFAULT" : code; }
+
+    private void ensureCurriculumCatalog(String school) {
+        for (CurriculumCatalog.Entry item : CurriculumCatalog.subjects()) {
+            if (subjectRepository.findBySchoolCodeAndCode(school, item.code()).isEmpty()) {
+                Subject subject = new Subject();
+                subject.setCode(item.code()); subject.setName(item.name()); subject.setSchoolCode(school);
+                subjectRepository.save(subject);
+            }
+        }
+    }
+
+    private void assignCoreSubjects(String school, String className) {
+        CurriculumCatalog.subjects().stream().filter(CurriculumCatalog.Entry::core).forEach(item -> {
+            ClassSubject link = classSubjectRepository.findBySchoolCodeAndClassNameAndSubjectCode(school, className, item.code())
+                    .orElseGet(ClassSubject::new);
+            link.setSchoolCode(school); link.setClassName(className); link.setSubjectCode(item.code()); link.setActive(true);
+            classSubjectRepository.save(link);
+        });
+    }
 
     private void setClassIfValid(User user, String className, String school) {
         if (className != null && !className.isBlank() && schoolClassRepository.findBySchoolCodeAndName(school, className.trim()).isPresent()) {

@@ -30,7 +30,7 @@ public class ChatService {
     private final ObjectMapper mapper = new ObjectMapper();
     public String getReply(String systemPrompt, List<ChatMessage> messages) {
         if (apiKey == null || apiKey.isBlank()) {
-            return "AI haijawezeshwa bado. Weka GEMINI_API_KEY kwenye mazingira ya server.";
+            return "Msaidizi wa AI hayupo kwa sasa. Tafadhali endelea kutumia huduma za mfumo au wasiliana na msimamizi.";
         }
         if (messages == null || messages.isEmpty()) {
             return "Uliza kuhusu masomo, madarasa, matokeo, mahudhurio au namna ya kutumia mfumo.";
