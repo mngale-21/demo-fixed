@@ -5,8 +5,8 @@
     <mirrors>
         <mirror>
             <id>repo1-maven-central</id>
-            <name>Repo1 Maven Central mirror</name>
-            <url>https://repo1.maven.org/maven2</url>
+            <name>Google Cloud Maven Central mirror</name>
+            <url>https://maven-central.storage-download.googleapis.com/maven2</url>
             <mirrorOf>central</mirrorOf>
         </mirror>
     </mirrors>
