@@ -19,6 +19,7 @@ import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Controller;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -289,6 +290,45 @@ public class AdminController {
         } catch (Exception ignored) {
             return false;
         }
+    }
+
+    /** Remove a teacher's class assignment while keeping the teacher account. */
+    @PostMapping("/admin/teachers/unassign")
+    @Transactional
+    public String unassignTeacher(@RequestParam String username, HttpSession session) {
+        User admin = admin(session);
+        if (admin == null) return "redirect:/";
+        String school = school(admin);
+        User teacher = userRepository.findByUsername(username == null ? "" : username.trim()).orElse(null);
+        if (teacher == null || !"TEACHER".equalsIgnoreCase(teacher.getRole()) || !school.equals(school(teacher))) {
+            return "redirect:/admin/subjects?error=teacher_not_found";
+        }
+        for (SchoolClass clazz : schoolClassRepository.findBySchoolCodeAndTeacherUsername(school, teacher.getUsername())) {
+            clazz.setTeacherUsername(null);
+            schoolClassRepository.save(clazz);
+        }
+        teacher.setClassName(null);
+        userRepository.save(teacher);
+        return "redirect:/admin/subjects?success=teacher_unassigned";
+    }
+
+    /** Permanently remove a teacher account and clear every class assignment for it. */
+    @PostMapping("/admin/teachers/delete")
+    @Transactional
+    public String deleteTeacher(@RequestParam String username, HttpSession session) {
+        User admin = admin(session);
+        if (admin == null) return "redirect:/";
+        String school = school(admin);
+        User teacher = userRepository.findByUsername(username == null ? "" : username.trim()).orElse(null);
+        if (teacher == null || !"TEACHER".equalsIgnoreCase(teacher.getRole()) || !school.equals(school(teacher))) {
+            return "redirect:/admin/subjects?error=teacher_not_found";
+        }
+        for (SchoolClass clazz : schoolClassRepository.findBySchoolCodeAndTeacherUsername(school, teacher.getUsername())) {
+            clazz.setTeacherUsername(null);
+            schoolClassRepository.save(clazz);
+        }
+        userRepository.delete(teacher);
+        return "redirect:/admin/subjects?success=teacher_deleted";
     }
 
     // 1. NJIA YA KUFUNGUA UKURASA WA UPLOAD
