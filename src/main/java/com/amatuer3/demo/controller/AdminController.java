@@ -243,9 +243,14 @@ public class AdminController {
         User admin = admin(session);
         if (admin == null) return "redirect:/";
         if (username == null || username.isBlank() || firstName == null || firstName.isBlank()
-                || email == null || email.isBlank() || userRepository.findByUsername(username.trim()).isPresent()
-                || userRepository.findByEmail(email.trim().toLowerCase()).isPresent()) {
-            return "redirect:/admin/subjects?error=teacher";
+                || email == null || email.isBlank()) {
+            return "redirect:/admin/subjects?error=teacher_required";
+        }
+        if (userRepository.findByUsername(username.trim()).isPresent()) {
+            return "redirect:/admin/subjects?error=teacher_username_exists";
+        }
+        if (userRepository.findByEmail(email.trim().toLowerCase()).isPresent()) {
+            return "redirect:/admin/subjects?error=teacher_email_exists";
         }
         User teacher = new User();
         teacher.setUsername(username.trim()); teacher.setFirstName(firstName.trim());

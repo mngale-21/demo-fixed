@@ -21,12 +21,15 @@
 <main class="app-shell">
     <header class="app-topbar"><a class="app-brand" href="/admin_dashboard"><span class="app-brand-mark"><i class="fa-solid fa-graduation-cap"></i></span><span>AMATEUR SYSTEM</span></a><a class="app-btn secondary" href="/admin_dashboard"><i class="fa-solid fa-arrow-left"></i> Dashboard</a></header>
     <section class="app-hero"><p class="app-eyebrow">SCHOOL CONFIGURATION</p><h1>Madarasa, streams, masomo na walimu.</h1><p>Unda darasa, chagua Science au Arts, kisha weka masomo mengi kwa tiki moja. Mabadiliko ya assignment yanahifadhiwa papo hapo bila kuzunguka ukurasa.</p></section>
-    <div th:if="${param.error}" class="app-alert error">Imeshindikana kuunda taarifa. Hakikisha fields zimejazwa.</div>
+    <div th:if="${param.error != null and param.error[0] == 'teacher_required'}" class="app-alert error">Jaza Username, Email na Jina la kwanza la mwalimu.</div>
+    <div th:if="${param.error != null and param.error[0] == 'teacher_username_exists'}" class="app-alert error">Username hiyo tayari inatumika. Tumia username nyingine.</div>
+    <div th:if="${param.error != null and param.error[0] == 'teacher_email_exists'}" class="app-alert error">Email hiyo tayari imesajiliwa. Tumia email nyingine.</div>
     <div th:if="${param.success != null and param.success[0] == 'teacher_invited'}" class="app-alert success">Akaunti ya mwalimu imeundwa. Kiungo cha kuweka password kimetumwa kwenye email yake.</div>
     <div th:if="${param.success != null and param.success[0] == 'teacher_email'}" class="app-alert error">Akaunti imeundwa lakini email haikutumwa. Hakikisha MAIL_USERNAME na MAIL_PASSWORD za Gmail zimewekwa Render.</div>
     <div th:if="${param.success != null and param.success[0] == 'teacher_unassigned'}" class="app-alert success">Mwalimu ameondolewa kwenye darasa; akaunti yake bado ipo.</div>
     <div th:if="${param.success != null and param.success[0] == 'teacher_deleted'}" class="app-alert success">Akaunti ya mwalimu imefutwa na assignment ya darasa imeondolewa.</div>
     <div th:if="${param.error != null and param.error[0] == 'teacher_not_found'}" class="app-alert error">Mwalimu hakupatikana au si wa shule hii.</div>
+    <div th:if="${param.error != null and param.error[0] != 'teacher_required' and param.error[0] != 'teacher_username_exists' and param.error[0] != 'teacher_email_exists' and param.error[0] != 'teacher_not_found'}" class="app-alert error">Imeshindikana kuunda taarifa. Kagua fields kisha ujaribu tena.</div>
     <div th:if="${param.success != null and param.success[0] != 'teacher_invited' and param.success[0] != 'teacher_email' and param.success[0] != 'teacher_unassigned' and param.success[0] != 'teacher_deleted'}" class="app-alert success">Taarifa imehifadhiwa kikamilifu.</div>
 
     <section class="app-grid" style="align-items:start">
